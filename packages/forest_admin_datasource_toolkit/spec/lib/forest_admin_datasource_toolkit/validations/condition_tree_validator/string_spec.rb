@@ -25,6 +25,22 @@ module ForestAdminDatasourceToolkit
           expect(described_class.validate(condition_tree, collection)).to be_nil
         end
 
+        it 'not raise an error when it using the NotIContains operator' do
+          collection = build_collection({
+                                          schema: {
+                                            fields: {
+                                              'string_field' => ColumnSchema.new(
+                                                column_type: 'String',
+                                                filter_operators: [Operators::NOT_I_CONTAINS]
+                                              )
+                                            }
+                                          }
+                                        })
+          condition_tree = ConditionTreeLeaf.new('string_field', Operators::NOT_I_CONTAINS, 'value')
+
+          expect(described_class.validate(condition_tree, collection)).to be_nil
+        end
+
         it 'not raise an error when it using the LongerThan operator' do
           collection = build_collection({
                                           schema: {

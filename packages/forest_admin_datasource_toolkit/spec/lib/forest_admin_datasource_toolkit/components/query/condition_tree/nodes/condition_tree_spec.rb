@@ -120,6 +120,17 @@ module ForestAdminDatasourceToolkit
                                             'Europe/Paris')).to be_truthy
               end
 
+              it 'matches not_i_contains case-insensitively' do
+                collection = Collection.new(Datasource.new, 'myCollection')
+                collection.add_fields(
+                  { 'string' => ColumnSchema.new(column_type: PrimitiveType::STRING, filter_operators: []) }
+                )
+                leaf = ConditionTreeLeaf.new('string', Operators::NOT_I_CONTAINS, 'VAL')
+
+                expect(leaf.match({ 'string' => 'value' }, collection, 'Europe/Paris')).to be_falsey
+                expect(leaf.match({ 'string' => 'other' }, collection, 'Europe/Paris')).to be_truthy
+              end
+
               it 'keeps the aggregator of a nested branch' do
                 collection = Collection.new(Datasource.new, 'myCollection')
                 collection.add_fields(

@@ -11,7 +11,7 @@ module ForestAdminDatasourceCustomizer
 
         OPERATORS_WITH_REPLACEMENT = [Operators::AFTER, Operators::BEFORE, Operators::CONTAINS,
                                       Operators::ENDS_WITH, Operators::EQUAL, Operators::GREATER_THAN,
-                                      Operators::I_CONTAINS, Operators::NOT_IN, Operators::I_ENDS_WITH,
+                                      Operators::I_CONTAINS, Operators::NOT_I_CONTAINS, Operators::NOT_IN, Operators::I_ENDS_WITH,
                                       Operators::I_STARTS_WITH, Operators::LESS_THAN, Operators::NOT_CONTAINS,
                                       Operators::NOT_EQUAL, Operators::STARTS_WITH, Operators::IN].freeze
 
