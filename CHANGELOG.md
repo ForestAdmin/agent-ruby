@@ -1,3 +1,10 @@
+## [1.51.1](https://github.com/ForestAdmin/agent-ruby/compare/v1.51.0...v1.51.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* allow insensitive not contains operator ([#439](https://github.com/ForestAdmin/agent-ruby/issues/439)) ([35eccd6](https://github.com/ForestAdmin/agent-ruby/commit/35eccd6bf0d299fd5fa74a1bcdbca1d924742ccf))
+
 # [1.51.0](https://github.com/ForestAdmin/agent-ruby/compare/v1.50.2...v1.51.0) (2026-11-24)
 
 

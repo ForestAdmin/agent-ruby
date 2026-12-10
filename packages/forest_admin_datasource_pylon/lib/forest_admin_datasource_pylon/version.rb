@@ -1,3 +1,3 @@
 module ForestAdminDatasourcePylon
-  VERSION = "1.51.0"
+  VERSION = "1.51.1"
 end
