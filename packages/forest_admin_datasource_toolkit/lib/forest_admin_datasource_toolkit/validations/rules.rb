@@ -43,6 +43,7 @@ module ForestAdminDatasourceToolkit
             Operators::I_LIKE,
             Operators::MATCH,
             Operators::I_CONTAINS,
+            Operators::NOT_I_CONTAINS,
             Operators::I_ENDS_WITH,
             Operators::I_STARTS_WITH,
             Operators::LESS_THAN,

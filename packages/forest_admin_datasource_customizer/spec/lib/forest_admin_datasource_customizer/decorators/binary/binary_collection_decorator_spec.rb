@@ -164,6 +164,20 @@ module ForestAdminDatasourceCustomizer
             end
           end
 
+          it 'refine a not_i_contains filter when call list' do
+            not_i_contains_filter = Filter.new(
+              condition_tree: Nodes::ConditionTreeLeaf.new('id', Operators::NOT_I_CONTAINS, '30303030')
+            )
+
+            @decorated_book.list(caller, not_i_contains_filter, projection)
+
+            expect(@collection_book).to have_received(:list) do |_caller, filter, _projection|
+              expect(filter.condition_tree.to_h).to eq(
+                { field: 'id', operator: Operators::NOT_I_CONTAINS, value: '0000' }
+              )
+            end
+          end
+
           it 'transformed records when call list' do
             records = @decorated_book.list(caller, filter, projection)
 

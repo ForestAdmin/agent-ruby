@@ -77,7 +77,8 @@ module ForestAdminDatasourceToolkit
                 Operators::INCLUDES_ALL,
                 Operators::NOT_IN,
                 Operators::NOT_EQUAL,
-                Operators::NOT_CONTAINS
+                Operators::NOT_CONTAINS,
+                Operators::NOT_I_CONTAINS
               ]
 
               case @operator
@@ -101,7 +102,7 @@ module ForestAdminDatasourceToolkit
                 field_value.is_a?(String) && field_value.length < @value
               when Operators::INCLUDES_ALL
                 Array(@value).all? { |v| field_value.include?(v) }
-              when Operators::NOT_IN, Operators::NOT_EQUAL, Operators::NOT_CONTAINS
+              when Operators::NOT_IN, Operators::NOT_EQUAL, Operators::NOT_CONTAINS, Operators::NOT_I_CONTAINS
                 !inverse.match(record, collection, timezone)
               else
                 ConditionTreeEquivalent.get_equivalent_tree(
