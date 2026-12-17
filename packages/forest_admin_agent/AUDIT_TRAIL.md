@@ -55,6 +55,16 @@ ForestAdminAgent::Builder::AgentFactory.instance.setup(
 | `redact`     | `{ 'collection_name' => ['field', ...] }` — values masked while recording the change |
 | `critical`   | default `false`. `true` refuses an operation the audit trail cannot record — see below |
 
+`redact` takes the collection and field names the agent exposes, those of `.forestadmin-schema.json`: if
+`ssn` is renamed to `socialNumber`, redact `socialNumber`. Only top-level fields can be redacted. A smart
+action form uses the list of the action's collection, matched on the form field names.
+
+A name which matches no field is reported by a warning when the agent starts, and nothing is masked for it.
+The warning can be ignored when the name is the one of a smart action form field.
+
+Entries are stored under the same exposed names, and binary values in the format Forest displays. A field or
+a collection removed from the agent (`remove_field`, `remove_collection`) is never stored.
+
 The store connects and migrates **at boot**, not on the first write: an audit database the agent cannot
 reach stops it starting, rather than leaving it looking healthy while recording nothing. Every create /
 update / delete performed through Forest then writes one row per record, and the **Historic** tab in the UI
