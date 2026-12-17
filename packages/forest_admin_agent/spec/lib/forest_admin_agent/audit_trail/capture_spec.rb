@@ -71,7 +71,7 @@ module ForestAdminAgent
 
       let(:datasource_customizer) do
         double('DatasourceCustomizer', collections: { 'companies' => collection_customizer },
-                                       stack: double('stack', validation: double(collections: { 'companies' => collection })))
+                                       stack: double('stack', action: double(:audit_recorder= => nil), validation: double(collections: { 'companies' => collection })))
       end
 
       before do

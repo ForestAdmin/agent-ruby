@@ -78,7 +78,7 @@ module ForestAdminDatasourceCustomizer
         # Below `action` so writes emitted from inside a smart action also traverse it, and its after hooks
         # complete before `hook`'s start: a customization raising in a public after hook can't preempt it.
         last = @internal_hook = DatasourceDecorator.new(last, Hook::HookCollectionDecorator)
-        last = @action = DatasourceDecorator.new(last, Action::ActionCollectionDecorator)
+        last = @action = Action::ActionDatasourceDecorator.new(last)
         last = @schema = DatasourceDecorator.new(last, Schema::SchemaCollectionDecorator)
         last = @write = Write::WriteDatasourceDecorator.new(last)
         last = @hook = DatasourceDecorator.new(last, Hook::HookCollectionDecorator)

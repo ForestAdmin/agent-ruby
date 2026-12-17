@@ -21,6 +21,8 @@ module ForestAdminAgent
         exposed = collections.transform_values(&:exposed_collection)
 
         warn_unknown_redactions(datasource_customizer, exposed)
+        stack = datasource_customizer.stack
+        stack.action.audit_recorder = ChangeRecorder.new(@store, @redact, stack)
         collections.each { |name, collection| instrument(collection, exposed[name]) }
       end
 
