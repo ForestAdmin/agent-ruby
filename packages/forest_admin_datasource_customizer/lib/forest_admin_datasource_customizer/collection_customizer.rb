@@ -23,6 +23,11 @@ module ForestAdminDatasourceCustomizer
       @stack.validation.get_collection(@name)
     end
 
+    # To be called once every customization is applied.
+    def exposed_collection
+      ExposedCollection.new(@stack, @name)
+    end
+
     def use(plugin, options = [])
       push_customization { plugin.new.run(@datasource_customizer, self, options) }
     end

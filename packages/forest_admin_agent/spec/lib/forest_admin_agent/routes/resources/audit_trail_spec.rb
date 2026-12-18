@@ -331,7 +331,7 @@ module ForestAdminAgent
 
         it 'reads the history scoped to the packed id and returns data + filtered count' do
           entry = { operation: 'update', record_id: '4', previous_values: { 'first_name' => 'Jo' } }
-          route = route_with_store(records: [double('entry', to_h: entry)])
+          route = route_with_store(records: [double('entry', to_h: entry, collection: 'projects')])
 
           # Through the registered closure rather than the handler, so the wiring is covered too.
           result = route.routes['forest_audit_trail'][:closure].call(

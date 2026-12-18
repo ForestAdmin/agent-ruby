@@ -211,7 +211,7 @@ module ForestAdminAgent
 
         it 'reads a single correlation history scoped to the record' do
           entry = { operation: 'update', record_id: '2', new_values: { 'first_name' => 'Jo' } }
-          route = route_with_store(history: [double('entry', to_h: entry)])
+          route = route_with_store(history: [double('entry', to_h: entry, collection: 'books')])
 
           # Through the registered closure rather than the handler, so the wiring is covered too.
           result = route.routes['forest_audit_trail_correlation'][:closure].call(
@@ -228,7 +228,7 @@ module ForestAdminAgent
         end
 
         it 'reads a batch history from comma-separated query keys (GET)' do
-          route = route_with_store(history: [double('entry', to_h: { operation: 'update' })])
+          route = route_with_store(history: [double('entry', to_h: { operation: 'update' }, collection: 'books')])
 
           route.routes['forest_audit_trail_correlations'][:closure].call(
             { headers: {}, params: { 'collection' => 'books', 'recordId' => '2', 'correlationKeys' => 'a, b' } }
