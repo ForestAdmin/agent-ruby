@@ -397,8 +397,9 @@ grouped with the action that made it. Use the same field names as in the rest of
   deletion: check its answer first.
 - **Give the same fields on both sides.** A field missing on one side of an update is ignored with a warning,
   as it can't be told apart from a field really added or removed.
-- **Give the values in the same format on both sides**, and binary values and ids in the format Forest
-  displays. They are compared as they are: `'2026-01-01'` and a `Date` are a change.
+- **Give the values in the same format on both sides**, and binary values and ids as raw bytes, as
+  `context.get_record` returns them: the agent converts them to the format Forest displays. They are compared
+  as they are: `'2026-01-01'` and a `Date` are a change.
 - Fields which are not columns of the collection are ignored with a warning. A collection the agent does not
   expose is recorded as given, with a warning.
 - **Give the whole record when it is created or deleted**: the state route rebuilds the record from that
