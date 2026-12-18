@@ -44,8 +44,9 @@ module ForestAdminAgent
         Class.new(ForestAdminDatasourceToolkit::Collection) do
           attr_accessor :rows
 
-          def list(_caller, _filter, projection)
-            @rows.map { |row| row.slice(*projection) }
+          def list(_caller, filter, projection)
+            @rows.select { |row| filter.condition_tree.nil? || filter.condition_tree.match(row, self, 'UTC') }
+                 .map { |row| row.slice(*projection) }
           end
 
           def create(_caller, data)

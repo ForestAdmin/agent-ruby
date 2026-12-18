@@ -21,6 +21,7 @@ module ForestAdminAgent
         source.add_collection(build_source(source, 'accounts', keys: %w[id]))
         source.add_collection(build_source(source, 'memberships', keys: %w[org_id user_id]))
         source.add_collection(build_source(source, 'removed', keys: %w[id]))
+        source.add_collection(build_source(source, 'files', keys: %w[id], key_type: 'Binary'))
         customizer.add_datasource(source, {})
         customizer.customize_collection('accounts') do |collection|
           collection.remove_field('secret')
@@ -30,13 +31,13 @@ module ForestAdminAgent
         customizer.remove_collection('removed')
       end
 
-      def build_source(source, name, keys:)
+      def build_source(source, name, keys:, key_type: 'Number')
         column = ForestAdminDatasourceToolkit::Schema::ColumnSchema
         operators = ForestAdminDatasourceToolkit::Components::Query::ConditionTree::Operators
 
         ForestAdminDatasourceToolkit::Collection.new(source, name).tap do |collection|
           keys.each do |key|
-            collection.add_field(key, column.new(column_type: 'Number', is_primary_key: true,
+            collection.add_field(key, column.new(column_type: key_type, is_primary_key: true,
                                                  filter_operators: [operators::EQUAL, operators::IN]))
           end
           %w[status name secret].each { |field| collection.add_field(field, column.new(column_type: 'String')) }
@@ -114,17 +115,32 @@ module ForestAdminAgent
       end
 
       context 'when a renamed field is redacted by its exposed name' do
-        let(:redact) { { 'accounts' => ['holderName'], 'removed' => ['taxName'] } }
+        let(:redact) { { 'accounts' => ['holderName'] } }
 
-        it 'masks the one the action passes under its original name, a removed collection included' do
-          run(change.merge(before: { 'name' => 'Acme' }, after: { 'name' => 'Globex' }),
-              change.merge(collection: 'removed', before: { 'name' => 'Acme' }, after: { 'name' => 'Globex' }))
+        it 'masks the one the action passes under its original name' do
+          run(change.merge(before: { 'name' => 'Acme' }, after: { 'name' => 'Globex' }))
 
           expect(entries.map { |entry| entry.last(2) }).to eq(
-            [[{ 'holderName' => '[redacted]' }, { 'holderName' => '[redacted]' }],
-             [{ 'taxName' => '[redacted]' }, { 'taxName' => '[redacted]' }]]
+            [[{ 'holderName' => '[redacted]' }, { 'holderName' => '[redacted]' }]]
           )
         end
+      end
+
+      it 'stores nothing for a collection the agent removed, and warns once' do
+        removed = change.merge(collection: 'removed', before: { 'name' => 'Acme' }, after: { 'name' => 'Globex' })
+        run(removed, removed)
+
+        expect(records).to be_empty
+        expect(logger).to have_received(:log).with('Warn', /"removed", which this agent removed/).once
+      end
+
+      it 'stores a binary id and value as the agent exposes them' do
+        run(change.merge(collection: 'files', record_id: "\xAB\xCD".b, before: { 'id' => "\xAB\xCD".b, 'status' => 'open' },
+                         after: { 'id' => "\xAB\xCD".b, 'status' => 'closed' }),
+            change.merge(collection: 'files', record_id: "\xAB\xCD".b, before: nil, after: { 'id' => "\xAB\xCD".b }))
+
+        expect(entries).to eq([['files', 'update', 'abcd', { 'status' => 'open' }, { 'status' => 'closed' }],
+                               ['files', 'create', 'abcd', {}, { 'id' => 'abcd' }]])
       end
 
       it 'keeps the exposed field when a removed one bears its name' do

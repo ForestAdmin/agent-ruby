@@ -47,10 +47,15 @@ module ForestAdminAgent
         raise ArgumentError, 'before and after must be given' unless change.key?(:before) && change.key?(:after)
         raise ArgumentError, 'before and after are both nil' if change[:before].nil? && change[:after].nil?
 
-        fields = exposed_fields(collection)
-        record_id = pack_record_id(collection, change[:record_id], fields)
-        before = exposed_values(collection, change[:before], fields)
-        after = exposed_values(collection, change[:after], fields)
+        unless @stack.publication.published?(collection)
+          warn_once("ignored a change of #{collection.inspect}, which this agent removed.")
+          return
+        end
+
+        exposed = exposed_collection(collection)
+        record_id = pack_record_id(collection, change[:record_id], exposed)
+        before = exposed_values(collection, change[:before], exposed)
+        after = exposed_values(collection, change[:after], exposed)
 
         return { operation: 'create', record_id: record_id, previous_values: {}, new_values: after } if before.nil?
         return { operation: 'delete', record_id: record_id, previous_values: before, new_values: {} } if after.nil?
@@ -62,42 +67,29 @@ module ForestAdminAgent
       end
 
       # nil for a collection the agent does not expose, whose change is recorded as given.
-      def exposed_fields(collection)
-        exposed = @stack.datasource.collections[collection]
-        return exposed.schema[:fields] if exposed
+      def exposed_collection(collection)
+        return ForestAdminDatasourceCustomizer::ExposedCollection.new(@stack, collection) if
+          @stack.datasource.collections.key?(collection)
 
         warn_once("received the collection #{collection.inspect}, which this agent does not expose.")
         nil
       end
 
-      def exposed_values(collection, record, fields)
+      # Actions run below the renames and the binary conversion, while the audit trail and `redact` use what
+      # the agent exposes.
+      def exposed_values(collection, record, exposed)
         return if record.nil?
         raise ArgumentError, 'before and after must be hashes' unless record.is_a?(Hash)
 
-        values = rename(collection, record.deep_stringify_keys)
-        ignored = fields ? values.keys.reject { |name| fields[name]&.type == 'Column' } : []
+        values = record.deep_stringify_keys
+        return values unless exposed
+
+        ignored = values.keys - exposed.internal_names.values
         if ignored.any?
           warn_once("ignored fields which are not columns of #{collection.inspect}: #{ignored.join(", ")}.")
         end
 
-        values.except(*ignored)
-      end
-
-      # Actions run below the renames, while the audit trail and `redact` use the exposed names.
-      def rename(collection, record)
-        renames = renames_of(collection)
-
-        record.each_with_object({}) do |(name, value), renamed|
-          exposed_name = renames[name] || name
-          # A removed field can bear the name another one is exposed under: the exposed field wins.
-          renamed[exposed_name] = value if exposed_name != name || !renamed.key?(name)
-        end
-      end
-
-      def renames_of(collection)
-        @stack.rename_field.get_collection(collection).from_child_collection
-      rescue ForestAdminDatasourceToolkit::Exceptions::ForestException
-        {}
+        exposed.expose(values)
       end
 
       # A field given on one side only can't be told apart from one really added or removed: storing it would
@@ -111,15 +103,21 @@ module ForestAdminAgent
         before.keys & after.keys
       end
 
-      def pack_record_id(collection, record_id, fields)
+      def pack_record_id(collection, record_id, exposed)
         keys = record_id.is_a?(Array) ? record_id : [record_id]
         raise ArgumentError, 'missing record id' if keys.empty? || keys.include?(nil) || keys.include?('')
         raise ArgumentError, 'the record id is not a key value' unless keys.all? { |key| key?(key) }
+        return keys.join('|') unless exposed
+
+        fields = exposed.collection.schema[:fields]
+        primary_keys = fields.keys.select { |name| fields[name].type == 'Column' && fields[name].is_primary_key }
+        if keys.size == primary_keys.size
+          keys = exposed.expose(exposed.internal_names.values_at(*primary_keys).zip(keys).to_h).values_at(*primary_keys)
+        end
 
         packed = keys.join('|')
-        count = fields&.count { |_name, field| field.type == 'Column' && field.is_primary_key }
-        if count && packed.split('|', -1).size != count
-          raise ArgumentError, "expected #{count} primary key value(s) for #{collection.inspect}"
+        if packed.split('|', -1).size != primary_keys.size
+          raise ArgumentError, "expected #{primary_keys.size} primary key value(s) for #{collection.inspect}"
         end
 
         packed
