@@ -175,7 +175,7 @@ module ForestAdminDatasourceCustomizer
 
               # call getter corresponding to the key and then set the evaluated value
               value = field.send(key)
-              key = key.to_s.concat('=').to_sym
+              key = :"#{key}="
 
               search_value = field.type == 'Layout' ? nil : search_values&.dig(field.id)
               field.send(key, evaluate(context, value, search_value))
