@@ -1,3 +1,10 @@
+## [1.51.2](https://github.com/ForestAdmin/agent-ruby/compare/v1.51.1...v1.51.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **customizer:** support frozen Symbol#to_s from Ruby 4.1 ([#442](https://github.com/ForestAdmin/agent-ruby/issues/442)) ([bbfa9ef](https://github.com/ForestAdmin/agent-ruby/commit/bbfa9ef64861411cff7c2ff6091b91f18c8c30f6))
+
 ## [1.51.1](https://github.com/ForestAdmin/agent-ruby/compare/v1.51.0...v1.51.1) (2026-12-10)
 
 
