@@ -102,7 +102,7 @@ module ForestAdminAgent
         store.records.map { |row| [row.operation, row.record_id, row.previous_values, row.new_values] }
       end
 
-      it 'stores the exposed names, without the removed fields, before and after the write' do
+      it 'stores the original names, without the removed fields, before and after the write' do
         accounts
         accounts.update(caller, filter, { 'holderName' => 'Globex' })
         accounts.delete(caller, filter)
@@ -110,24 +110,24 @@ module ForestAdminAgent
 
         expect(entries).to eq(
           [
-            ['update', '1', { 'holderName' => 'Acme' }, { 'holderName' => 'Globex' }],
-            ['delete', '1', { 'id' => 1, 'status' => 'open', 'holderName' => 'Globex' }, {}],
-            ['create', '1', {}, { 'id' => 1, 'status' => nil, 'holderName' => 'Initech' }]
+            ['update', '1', { 'name' => 'Acme' }, { 'name' => 'Globex' }],
+            ['delete', '1', { 'id' => 1, 'status' => 'open', 'name' => 'Globex' }, {}],
+            ['create', '1', {}, { 'id' => 1, 'status' => nil, 'name' => 'Initech' }]
           ]
         )
         expect(store.records.map(&:status).uniq).to eq(['done'])
       end
 
-      context 'when redacting a renamed field by its exposed name' do
-        let(:redact) { { 'accounts' => ['holderName'] } }
+      context 'when redacting a renamed field by its original name' do
+        let(:redact) { { 'accounts' => ['name'] } }
 
         it 'masks it on every operation, without a warning' do
           accounts.update(caller, filter, { 'holderName' => 'Globex' })
           accounts.delete(caller, filter)
           accounts.create(caller, { 'holderName' => 'Initech' })
 
-          expect(entries.map { |_, _, previous, _| previous['holderName'] }).to eq(['[redacted]', '[redacted]', nil])
-          expect(entries.map { |_, _, _, current| current['holderName'] }).to eq(['[redacted]', nil, '[redacted]'])
+          expect(entries.map { |_, _, previous, _| previous['name'] }).to eq(['[redacted]', '[redacted]', nil])
+          expect(entries.map { |_, _, _, current| current['name'] }).to eq(['[redacted]', nil, '[redacted]'])
           expect(warnings).to be_empty
         end
 
@@ -135,8 +135,8 @@ module ForestAdminAgent
           allow(store).to receive(:confirm)
           accounts.update(caller, filter, { 'holderName' => 'Globex' })
 
-          expect(entries).to eq([['update', '1', { 'holderName' => '[redacted]' },
-                                  { 'id' => nil, 'status' => nil, 'holderName' => '[redacted]' }]])
+          expect(entries).to eq([['update', '1', { 'name' => '[redacted]' },
+                                  { 'id' => nil, 'status' => nil, 'name' => '[redacted]' }]])
         end
       end
 
@@ -148,7 +148,7 @@ module ForestAdminAgent
         it 'files an update moving it under the new id' do
           accounts.update(caller, filter, { 'ref' => 2 })
 
-          expect(entries).to eq([['update', '2', { 'ref' => 1 }, { 'ref' => 2 }]])
+          expect(entries).to eq([['update', '2', { 'id' => 1 }, { 'id' => 2 }]])
         end
       end
 
@@ -163,7 +163,7 @@ module ForestAdminAgent
           expect(entries).to eq(
             [
               ['update', 'abcd', { 'status' => 'open' }, { 'status' => 'closed' }],
-              ['delete', 'abcd', { 'id' => 'abcd', 'status' => 'closed', 'holderName' => 'Acme' }, {}]
+              ['delete', 'abcd', { 'id' => 'abcd', 'status' => 'closed', 'name' => 'Acme' }, {}]
             ]
           )
         end
@@ -187,12 +187,12 @@ module ForestAdminAgent
           customizer.remove_collection('archives')
         end
 
-        let(:redact) { { 'accounts' => ['holderName'], 'archives' => ['name'] } }
+        let(:redact) { { 'accounts' => ['name'], 'archives' => ['name'] } }
 
-        it 'stores the exposed names, and nothing for a removed collection' do
+        it 'stores the original names, and nothing for a removed collection' do
           accounts.execute(caller, 'Close', {}, filter)
 
-          expect(entries).to eq([['update', '1', { 'holderName' => '[redacted]' }, { 'holderName' => '[redacted]' }]])
+          expect(entries).to eq([['update', '1', { 'name' => '[redacted]' }, { 'name' => '[redacted]' }]])
           expect(warnings).to be_empty
         end
       end
@@ -217,11 +217,11 @@ module ForestAdminAgent
       context 'when redacted names match nothing' do
         let(:redact) { { 'accounts' => %w[name holderName secret nmae], 'acounts' => ['name'] } }
 
-        it 'warns about them, with the exposed name of a renamed field' do
+        it 'warns about them, with the original name of a renamed field' do
           accounts
 
           expect(warnings).to contain_exactly(
-            /"name" of "accounts", renamed: use "holderName" instead/,
+            /"holderName" of "accounts", which is renamed: use its original name "name"/,
             /"nmae" of "accounts", which is not one of its columns/,
             /the collection "acounts", which does not exist/
           )

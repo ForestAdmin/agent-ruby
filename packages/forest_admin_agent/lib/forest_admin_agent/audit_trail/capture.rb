@@ -36,16 +36,17 @@ module ForestAdminAgent
           if !known.key?(name)
             warn_redaction("names the collection #{name.inspect}, which does not exist.")
           elsif exposed.key?(name)
-            (fields - exposed[name].internal_names.keys).each do |field|
-              warn_unknown_field(name, field, exposed[name].internal_names.key(field), known[name])
+            (fields - exposed[name].exposed_names.keys).each do |field|
+              warn_unknown_field(name, field, exposed[name].exposed_names.key(field), known[name])
             end
           end
         end
       end
 
-      def warn_unknown_field(name, field, new_name, collection)
-        if new_name
-          warn_redaction("names #{field.inspect} of #{name.inspect}, renamed: use #{new_name.inspect} instead.")
+      def warn_unknown_field(name, field, original_name, collection)
+        if original_name
+          warn_redaction("names #{field.inspect} of #{name.inspect}, which is renamed: " \
+                         "use its original name #{original_name.inspect}.")
         elsif collection.schema[:fields][field]&.type != 'Column'
           # Not reported when it is a removed field, which is never stored.
           warn_redaction("names #{field.inspect} of #{name.inspect}, which is not one of its columns. " \
@@ -57,7 +58,8 @@ module ForestAdminAgent
         Facades::Container.logger.log('Warn', "[ForestAdmin] Audit trail: \"redact\" #{message}")
       end
 
-      # The filters and the records the hooks handle keep their internal names: only what is stored is exposed.
+      # Fields are stored under the names the hooks read, and renamed only when served: a rename then covers the
+      # whole history.
       def instrument(collection_customizer, exposed)
         schema = exposed.collection.schema
         # Writable columns only: Forest audits what it writes. Read-only fields cover computed/virtual
@@ -69,7 +71,7 @@ module ForestAdminAgent
         # Reads must carry the primary keys (even read-only ones) so the record id can be built; the
         # diff itself stays restricted to the writable columns.
         projection = ForestAdminDatasourceToolkit::Components::Query::Projection.new(
-          exposed.internal_names.values_at(*(primary_keys + columns).uniq)
+          (primary_keys + columns).uniq
         )
         target = { columns: columns, primary_keys: primary_keys, projection: projection,
                    name: collection_customizer.name, exposed: exposed }
@@ -188,8 +190,8 @@ module ForestAdminAgent
         return {} if records.empty?
 
         audit_safely do
-          internal_pks = target[:exposed].internal_names.values_at(*target[:primary_keys])
-          condition = ids_condition(internal_pks, records.map { |record| record.merge(patch).slice(*internal_pks) })
+          pks = target[:primary_keys]
+          condition = ids_condition(pks, records.map { |record| record.merge(patch).slice(*pks) })
           filter = ForestAdminDatasourceToolkit::Components::Query::Filter.new(condition_tree: condition)
 
           context.collection.list(filter, target[:projection])

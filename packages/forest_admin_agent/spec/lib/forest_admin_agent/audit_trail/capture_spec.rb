@@ -59,7 +59,7 @@ module ForestAdminAgent
 
       let(:collection_customizer) do
         exposed = instance_double(ForestAdminDatasourceCustomizer::ExposedCollection,
-                                  collection: collection, internal_names: fields.to_h { |name, _| [name, name] })
+                                  collection: collection, exposed_names: fields.to_h { |name, _| [name, name] })
         allow(exposed).to receive(:expose) { |record| record }
         customizer = double('CollectionCustomizer', name: 'companies', exposed_collection: exposed)
         allow(customizer).to receive(:add_internal_hook) do |position, type, prepend: false, &block|

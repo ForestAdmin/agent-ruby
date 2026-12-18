@@ -75,8 +75,7 @@ module ForestAdminAgent
         nil
       end
 
-      # Actions run below the renames and the binary conversion, while the audit trail and `redact` use what
-      # the agent exposes.
+      # Actions run below the removals and the binary conversion, and use the field names the hooks store.
       def exposed_values(collection, record, exposed)
         return if record.nil?
         raise ArgumentError, 'before and after must be hashes' unless record.is_a?(Hash)
@@ -84,7 +83,7 @@ module ForestAdminAgent
         values = record.deep_stringify_keys
         return values unless exposed
 
-        ignored = values.keys - exposed.internal_names.values
+        ignored = values.keys - exposed.exposed_names.keys
         if ignored.any?
           warn_once("ignored fields which are not columns of #{collection.inspect}: #{ignored.join(", ")}.")
         end
@@ -111,9 +110,7 @@ module ForestAdminAgent
 
         fields = exposed.collection.schema[:fields]
         primary_keys = fields.keys.select { |name| fields[name].type == 'Column' && fields[name].is_primary_key }
-        if keys.size == primary_keys.size
-          keys = exposed.expose(exposed.internal_names.values_at(*primary_keys).zip(keys).to_h).values_at(*primary_keys)
-        end
+        keys = exposed.expose(primary_keys.zip(keys).to_h).values_at(*primary_keys) if keys.size == primary_keys.size
 
         packed = keys.join('|')
         if packed.split('|', -1).size != primary_keys.size

@@ -75,7 +75,15 @@ module ForestAdminAgent
         end
 
         def store
-          ::ForestAdminAgent::AuditTrail.store
+          stored = ::ForestAdminAgent::AuditTrail.store
+          stored && ::ForestAdminAgent::AuditTrail::ExposedStore.new(stored) { |name| exposed_names_of(name) }
+        end
+
+        def exposed_names_of(collection_name)
+          customizer = ::ForestAdminAgent::Builder::AgentFactory.instance.customizer
+          return unless customizer.stack.datasource.collections.key?(collection_name)
+
+          customizer.get_collection(collection_name).exposed_collection.exposed_names
         end
 
         # How to withhold the rows served for this id. A record gone at either look has all its rows tested

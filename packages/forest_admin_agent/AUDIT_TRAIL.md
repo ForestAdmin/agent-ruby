@@ -55,15 +55,16 @@ ForestAdminAgent::Builder::AgentFactory.instance.setup(
 | `redact`     | `{ 'collection_name' => ['field', ...] }` — values masked while recording the change |
 | `critical`   | default `false`. `true` refuses an operation the audit trail cannot record — see below |
 
-`redact` takes the collection and field names the agent exposes, those of `.forestadmin-schema.json`: if
-`ssn` is renamed to `socialNumber`, redact `socialNumber`. Only top-level fields can be redacted. A smart
+`redact` takes the collection name the agent exposes, and the field names before `rename_field`: if `ssn` is
+renamed to `socialNumber`, redact `ssn`. Only top-level fields can be redacted. A smart
 action form uses the list of the action's collection, matched on the form field names.
 
 A name which matches no field is reported by a warning when the agent starts, and nothing is masked for it.
 The warning can be ignored when the name is the one of a smart action form field.
 
-Entries are stored under the same exposed names, and binary values in the format Forest displays. A field or
-a collection removed from the agent (`remove_field`, `remove_collection`) is never stored.
+Fields are stored under their names before `rename_field`, and binary values in the format Forest displays.
+The agent renames the fields when it serves the entries, so a rename covers the whole history. A field or a
+collection removed from the agent (`remove_field`, `remove_collection`) is never stored.
 
 The store connects and migrates **at boot**, not on the first write: an audit database the agent cannot
 reach stops it starting, rather than leaving it looking healthy while recording nothing. Every create /
@@ -387,8 +388,8 @@ collection.add_action(
 | `after`      | state after the change, `nil` when the change deleted the record               |
 
 The agent computes the diff, applies `redact`, and fills in the user and the correlation key, so the entry is
-grouped with the action that made it. Use the same field names as in the rest of the action, as strings or
-symbols.
+grouped with the action that made it. Use the same field names as in the rest of the action, the names before
+`rename_field`, as strings or symbols.
 
 - **Don't call it for a write made through `context.collection` or `context.datasource`**: that write is
   already audited, and the change would be stored twice.

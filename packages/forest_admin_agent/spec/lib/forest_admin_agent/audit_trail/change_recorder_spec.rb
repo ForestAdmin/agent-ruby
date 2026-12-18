@@ -103,8 +103,8 @@ module ForestAdminAgent
       it 'stores a field set from nil, and one set to nil' do
         run(change.merge(before: { 'status' => nil, 'name' => 'Acme' }, after: { 'status' => 'open', 'name' => nil }))
 
-        expect(entries.first.last(2)).to eq([{ 'status' => nil, 'holderName' => 'Acme' },
-                                             { 'status' => 'open', 'holderName' => nil }])
+        expect(entries.first.last(2)).to eq([{ 'status' => nil, 'name' => 'Acme' },
+                                             { 'status' => 'open', 'name' => nil }])
       end
 
       it 'accepts symbols as field names, nested ones included' do
@@ -114,16 +114,21 @@ module ForestAdminAgent
         expect(entries.first.last(2)).to eq([{ 'status' => 'open' }, { 'status' => 'closed' }])
       end
 
-      context 'when a renamed field is redacted by its exposed name' do
-        let(:redact) { { 'accounts' => ['holderName'] } }
+      context 'when a renamed field is redacted by its original name' do
+        let(:redact) { { 'accounts' => ['name'] } }
 
-        it 'masks the one the action passes under its original name' do
+        it 'stores and masks it under its original name' do
           run(change.merge(before: { 'name' => 'Acme' }, after: { 'name' => 'Globex' }))
 
-          expect(entries.map { |entry| entry.last(2) }).to eq(
-            [[{ 'holderName' => '[redacted]' }, { 'holderName' => '[redacted]' }]]
-          )
+          expect(entries.map { |entry| entry.last(2) }).to eq([[{ 'name' => '[redacted]' }, { 'name' => '[redacted]' }]])
         end
+      end
+
+      it 'ignores a renamed field given under its exposed name, and warns about it' do
+        run(change.merge(before: { 'holderName' => 'Acme' }, after: { 'holderName' => 'Globex' }))
+
+        expect(records).to be_empty
+        expect(logger).to have_received(:log).with('Warn', /not columns of "accounts": holderName/)
       end
 
       it 'stores nothing for a collection the agent removed, and warns once' do
@@ -143,7 +148,7 @@ module ForestAdminAgent
                                ['files', 'create', 'abcd', {}, { 'id' => 'abcd' }]])
       end
 
-      it 'keeps the exposed field when a removed one bears its name' do
+      it 'ignores a removed field, even when a renamed one is exposed under its name' do
         customizer.customize_collection('memberships') do |collection|
           collection.remove_field('status')
           collection.rename_field('name', 'status')
@@ -153,7 +158,7 @@ module ForestAdminAgent
                          before: { 'status' => 'hidden', 'name' => 'Acme' },
                          after: { 'name' => 'Globex', 'status' => 'hidden too' }))
 
-        expect(entries.first.last(2)).to eq([{ 'status' => 'Acme' }, { 'status' => 'Globex' }])
+        expect(entries.first.last(2)).to eq([{ 'name' => 'Acme' }, { 'name' => 'Globex' }])
       end
 
       it 'ignores a removed field, an unknown one and one given on one side only, and warns once' do
@@ -163,7 +168,7 @@ module ForestAdminAgent
 
         expect(entries.map { |entry| entry.last(2) }.uniq).to eq([[{ 'status' => 'open' }, { 'status' => 'closed' }]])
         expect(logger).to have_received(:log).with('Warn', /not columns of "accounts": secret, foo/).once
-        expect(logger).to have_received(:log).with('Warn', /missing from before or after: holderName/).once
+        expect(logger).to have_received(:log).with('Warn', /missing from before or after: name/).once
       end
 
       it 'stores a change on a collection the agent does not expose, with a warning' do
@@ -208,7 +213,7 @@ module ForestAdminAgent
         customizer.reload!(logger: logger)
         execute
 
-        expect(entries.map(&:last)).to eq([{ 'holderName' => 'Globex' }, { 'holderName' => 'Globex' }])
+        expect(entries.map(&:last)).to eq([{ 'name' => 'Globex' }, { 'name' => 'Globex' }])
       end
     end
   end
