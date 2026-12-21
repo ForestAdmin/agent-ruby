@@ -187,7 +187,7 @@ module ForestAdminAgent
           customizer.remove_collection('archives')
         end
 
-        let(:redact) { { 'accounts' => ['name'], 'archives' => ['name'] } }
+        let(:redact) { { 'accounts' => ['name'] } }
 
         it 'stores the original names, and nothing for a removed collection' do
           accounts.execute(caller, 'Close', {}, filter)
@@ -206,24 +206,17 @@ module ForestAdminAgent
         expect(entries.size).to eq(1)
       end
 
-      it 'lets the write through when a value cannot be exposed' do
-        allow_any_instance_of(ForestAdminDatasourceCustomizer::ExposedCollection) # rubocop:disable RSpec/AnyInstance
-          .to receive(:expose).and_raise(StandardError, 'unexpected value')
-
-        expect { accounts.create(caller, { 'holderName' => 'Initech' }) }.not_to raise_error
-        expect(logger).to have_received(:log).with('Error', /unexpected value/).at_least(:once)
-      end
-
       context 'when redacted names match nothing' do
         let(:redact) { { 'accounts' => %w[name holderName secret nmae], 'acounts' => ['name'] } }
 
-        it 'warns about them, with the original name of a renamed field' do
+        it 'warns about each of them' do
           accounts
 
           expect(warnings).to contain_exactly(
-            /"holderName" of "accounts", which is renamed: use its original name "name"/,
+            /"holderName" of "accounts", which is not one of its columns/,
+            /"secret" of "accounts", which is not one of its columns/,
             /"nmae" of "accounts", which is not one of its columns/,
-            /the collection "acounts", which does not exist/
+            /"name" of "acounts", which is not one of its columns/
           )
         end
       end

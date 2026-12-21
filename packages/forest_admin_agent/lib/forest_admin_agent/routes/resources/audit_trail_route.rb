@@ -83,7 +83,10 @@ module ForestAdminAgent
           customizer = ::ForestAdminAgent::Builder::AgentFactory.instance.customizer
           return unless customizer.stack.datasource.collections.key?(collection_name)
 
-          customizer.get_collection(collection_name).exposed_collection.exposed_names
+          collection = customizer.get_collection(collection_name)
+          hidden = collection.collection.schema[:fields].keys.to_h { |name| [name, nil] }
+
+          hidden.merge(collection.exposed_collection.exposed_names)
         end
 
         # How to withhold the rows served for this id. A record gone at either look has all its rows tested

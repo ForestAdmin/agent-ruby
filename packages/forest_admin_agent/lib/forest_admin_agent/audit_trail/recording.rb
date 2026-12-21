@@ -38,6 +38,10 @@ module ForestAdminAgent
         end
       end
 
+      def record_id(record, primary_keys)
+        primary_keys.map { |pk| record[pk].to_s }.join('|')
+      end
+
       def now
         Time.now.utc.iso8601(3)
       end

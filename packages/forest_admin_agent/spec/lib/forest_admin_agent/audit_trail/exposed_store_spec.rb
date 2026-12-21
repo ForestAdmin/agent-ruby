@@ -57,6 +57,13 @@ module ForestAdminAgent
         end
       end
 
+      it 'does not serve the values of a hidden field, even under a name another field is exposed under' do
+        names['accounts'] = { 'title' => 'status', 'status' => nil }
+        allow(store).to receive(:list_by_record).and_return([row(new_values: { 'status' => 'secret', 'title' => 'Boss' })])
+
+        expect(exposed.list_by_record(**query).first.new_values).to eq({ 'status' => 'Boss' })
+      end
+
       it 'passes the other calls to the store' do
         allow(store).to receive(:life_boundary_of).and_return(nil)
 
@@ -76,21 +83,26 @@ module ForestAdminAgent
         collection = ForestAdminDatasourceToolkit::Collection.new(source, 'accounts')
         collection.add_field('id', ForestAdminDatasourceToolkit::Schema::ColumnSchema.new(column_type: 'Number',
                                                                                           is_primary_key: true))
-        collection.add_field('name', ForestAdminDatasourceToolkit::Schema::ColumnSchema.new(column_type: 'String'))
+        %w[name secret].each do |field|
+          collection.add_field(field, ForestAdminDatasourceToolkit::Schema::ColumnSchema.new(column_type: 'String'))
+        end
         source.add_collection(collection)
         customizer.add_datasource(source, {})
-        customizer.customize_collection('accounts') { |accounts| accounts.rename_field('name', 'holderName') }
+        customizer.customize_collection('accounts') do |accounts|
+          accounts.rename_field('name', 'holderName')
+          accounts.remove_field('secret')
+        end
         customizer.datasource(instance_spy(Services::LoggerService))
 
         allow(Builder::AgentFactory.instance).to receive(:customizer).and_return(customizer)
         allow(AuditTrail).to receive(:store).and_return(raw_store)
         allow(raw_store).to receive(:list_by_record).and_return(
           [AuditRecord.new(operation: 'update', collection: 'accounts', previous_values: {},
-                           new_values: { 'name' => 'Acme' })]
+                           new_values: { 'name' => 'Acme', 'secret' => 'x' })]
         )
       end
 
-      it 'serves the fields under the names the agent exposes' do
+      it 'serves the fields under the names the agent exposes, without the hidden ones' do
         expect(route.store.list_by_record(collection: 'accounts', record_id: '1').first.new_values)
           .to eq({ 'holderName' => 'Acme' })
       end

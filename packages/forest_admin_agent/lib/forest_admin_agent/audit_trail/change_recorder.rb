@@ -75,7 +75,7 @@ module ForestAdminAgent
         nil
       end
 
-      # Actions run below the removals and the binary conversion, and use the field names the hooks store.
+      # Values are stored as given, under the names before rename_field, without the removed fields.
       def exposed_values(collection, record, exposed)
         return if record.nil?
         raise ArgumentError, 'before and after must be hashes' unless record.is_a?(Hash)
@@ -88,7 +88,7 @@ module ForestAdminAgent
           warn_once("ignored fields which are not columns of #{collection.inspect}: #{ignored.join(", ")}.")
         end
 
-        exposed.expose(values)
+        values.slice(*exposed.exposed_names.keys)
       end
 
       # A field given on one side only can't be told apart from one really added or removed: storing it would
@@ -108,16 +108,12 @@ module ForestAdminAgent
         raise ArgumentError, 'the record id is not a key value' unless keys.all? { |key| key?(key) }
         return keys.join('|') unless exposed
 
-        fields = exposed.collection.schema[:fields]
-        primary_keys = fields.keys.select { |name| fields[name].type == 'Column' && fields[name].is_primary_key }
-        keys = exposed.expose(primary_keys.zip(keys).to_h).values_at(*primary_keys) if keys.size == primary_keys.size
-
-        packed = keys.join('|')
-        if packed.split('|', -1).size != primary_keys.size
+        primary_keys = ForestAdminDatasourceToolkit::Utils::Schema.primary_keys(exposed.collection)
+        unless keys.size == primary_keys.size
           raise ArgumentError, "expected #{primary_keys.size} primary key value(s) for #{collection.inspect}"
         end
 
-        packed
+        record_id(primary_keys.zip(keys).to_h, primary_keys)
       end
 
       # An ObjectId or a date prints as its key, unlike a whole record given by mistake (`#<Account...>`).

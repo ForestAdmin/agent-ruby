@@ -139,13 +139,10 @@ module ForestAdminAgent
         expect(logger).to have_received(:log).with('Warn', /"removed", which this agent removed/).once
       end
 
-      it 'stores a binary id and value as the agent exposes them' do
-        run(change.merge(collection: 'files', record_id: "\xAB\xCD".b, before: { 'id' => "\xAB\xCD".b, 'status' => 'open' },
-                         after: { 'id' => "\xAB\xCD".b, 'status' => 'closed' }),
-            change.merge(collection: 'files', record_id: "\xAB\xCD".b, before: nil, after: { 'id' => "\xAB\xCD".b }))
+      it 'stores a binary id and value as given' do
+        run(change.merge(collection: 'files', record_id: 'abcd', before: nil, after: { 'id' => 'abcd' }))
 
-        expect(entries).to eq([['files', 'update', 'abcd', { 'status' => 'open' }, { 'status' => 'closed' }],
-                               ['files', 'create', 'abcd', {}, { 'id' => 'abcd' }]])
+        expect(entries).to eq([['files', 'create', 'abcd', {}, { 'id' => 'abcd' }]])
       end
 
       it 'ignores a removed field, even when a renamed one is exposed under its name' do

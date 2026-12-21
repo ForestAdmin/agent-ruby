@@ -20,7 +20,7 @@ module ForestAdminAgent
         collections = datasource_customizer.collections
         exposed = collections.transform_values(&:exposed_collection)
 
-        warn_unknown_redactions(datasource_customizer, exposed)
+        warn_unknown_redactions(exposed)
         stack = datasource_customizer.stack
         stack.action.audit_recorder = ChangeRecorder.new(@store, @redact, stack)
         collections.each { |name, collection| instrument(collection, exposed[name]) }
@@ -28,34 +28,17 @@ module ForestAdminAgent
 
       private
 
-      # A name which matches nothing would otherwise leave the values in clear silently.
-      def warn_unknown_redactions(datasource_customizer, exposed)
-        known = datasource_customizer.stack.validation.collections
-
+      # A name which matches nothing would leave the values in clear silently.
+      def warn_unknown_redactions(exposed)
         @redact.each do |name, fields|
-          if !known.key?(name)
-            warn_redaction("names the collection #{name.inspect}, which does not exist.")
-          elsif exposed.key?(name)
-            (fields - exposed[name].exposed_names.keys).each do |field|
-              warn_unknown_field(name, field, exposed[name].exposed_names.key(field), known[name])
-            end
+          (fields - (exposed[name]&.exposed_names&.keys || [])).each do |field|
+            Facades::Container.logger.log(
+              'Warn',
+              "[ForestAdmin] Audit trail: \"redact\" names #{field.inspect} of #{name.inspect}, which is not one of " \
+              'its columns under their names before rename_field. Ignore this if it is a field of a smart action form.'
+            )
           end
         end
-      end
-
-      def warn_unknown_field(name, field, original_name, collection)
-        if original_name
-          warn_redaction("names #{field.inspect} of #{name.inspect}, which is renamed: " \
-                         "use its original name #{original_name.inspect}.")
-        elsif collection.schema[:fields][field]&.type != 'Column'
-          # Not reported when it is a removed field, which is never stored.
-          warn_redaction("names #{field.inspect} of #{name.inspect}, which is not one of its columns. " \
-                         'Ignore this if it is a field of a smart action form.')
-        end
-      end
-
-      def warn_redaction(message)
-        Facades::Container.logger.log('Warn', "[ForestAdmin] Audit trail: \"redact\" #{message}")
       end
 
       # Fields are stored under the names the hooks read, and renamed only when served: a rename then covers the
@@ -98,13 +81,11 @@ module ForestAdminAgent
           pending = @snapshots.pop_for(context.data)
           next unless pending
 
-          audit_safely do
-            record = target[:exposed].expose(context.record)
+          record = target[:exposed].expose(context.record)
 
-            confirm(pending[:ids].first,
-                    record_id: record_id(record, target[:primary_keys]),
-                    new_values: redacted(target[:name], pick(record, target[:columns])))
-          end
+          confirm(pending[:ids].first,
+                  record_id: record_id(record, target[:primary_keys]),
+                  new_values: redacted(target[:name], pick(record, target[:columns])))
         end
       end
 
@@ -128,7 +109,7 @@ module ForestAdminAgent
           pending = @snapshots.pop_for(context.filter)
           next unless pending
 
-          audit_safely { confirm_updates(context, pending, target) }
+          confirm_updates(context, pending, target)
         end
       end
 
@@ -187,16 +168,16 @@ module ForestAdminAgent
       # Reads the updated records back in one query, keyed by their own id, so each snapshot can find what
       # actually landed — including when the patch moved a primary key.
       def reread(context, records, patch, target)
+        pks = target[:primary_keys]
         return {} if records.empty?
 
         audit_safely do
-          pks = target[:primary_keys]
           condition = ids_condition(pks, records.map { |record| record.merge(patch).slice(*pks) })
           filter = ForestAdminDatasourceToolkit::Components::Query::Filter.new(condition_tree: condition)
 
           context.collection.list(filter, target[:projection])
                  .map { |row| target[:exposed].expose(row) }
-                 .to_h { |row| [record_id(row, target[:primary_keys]), row] }
+                 .to_h { |row| [record_id(row, pks), row] }
         end || {}
       end
 
@@ -249,10 +230,6 @@ module ForestAdminAgent
 
       def redacted(collection, values)
         redact(values, @redact[collection] || [])
-      end
-
-      def record_id(record, primary_keys)
-        primary_keys.map { |pk| record[pk].to_s }.join('|')
       end
 
       def pick(record, columns)
