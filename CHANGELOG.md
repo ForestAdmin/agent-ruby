@@ -1,3 +1,10 @@
+# [1.52.0](https://github.com/ForestAdmin/agent-ruby/compare/v1.51.2...v1.52.0) (2026-12-21)
+
+
+### Features
+
+* **audit-trail:** record changes made outside Forest, and serve renamed fields under their exposed names ([#441](https://github.com/ForestAdmin/agent-ruby/issues/441)) ([79360bc](https://github.com/ForestAdmin/agent-ruby/commit/79360bcd3e921a57422eea9ac6b5d909b9e93d78))
+
 ## [1.51.2](https://github.com/ForestAdmin/agent-ruby/compare/v1.51.1...v1.51.2) (2026-12-18)
 
 
