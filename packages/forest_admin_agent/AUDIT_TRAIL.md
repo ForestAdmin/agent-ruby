@@ -55,6 +55,18 @@ ForestAdminAgent::Builder::AgentFactory.instance.setup(
 | `redact`     | `{ 'collection_name' => ['field', ...] }` — values masked while recording the change |
 | `critical`   | default `false`. `true` refuses an operation the audit trail cannot record — see below |
 
+`redact` takes the collection name the agent exposes, and the field names before `rename_field`: if `ssn` is
+renamed to `socialNumber`, redact `ssn`. Only top-level fields can be redacted. A smart
+action form uses the list of the action's collection, matched on the form field names.
+
+A name which matches no field is reported by a warning when the agent starts, and nothing is masked for it.
+The warning can be ignored when the name is the one of a smart action form field.
+
+Fields are stored under their names before `rename_field`, and binary values in the format Forest displays.
+The agent renames the fields when it serves the entries, so a rename covers the whole history. A field or a
+collection removed from the agent (`remove_field`, `remove_collection`) is never stored, and the values of a
+removed field are not served from older entries.
+
 The store connects and migrates **at boot**, not on the first write: an audit database the agent cannot
 reach stops it starting, rather than leaving it looking healthy while recording nothing. Every create /
 update / delete performed through Forest then writes one row per record, and the **Historic** tab in the UI
@@ -344,6 +356,59 @@ Writes a smart action makes through Forest (`context.collection` or `context.dat
 `create` / `update` / `delete`) are audited like any other write, under the same `correlationKey` as the
 action: the audit hooks sit on an internal layer below smart actions. Writes that bypass Forest (raw SQL, a
 direct ActiveRecord call, an external API) only show up through the action row below.
+
+### Recording a change made outside Forest
+
+When a smart action changes data through an API rather than through Forest, no hook sees the change. The
+action declares it with `context.audit_trail.record`, once per impacted record:
+
+```ruby
+collection.add_action(
+  'Suspend',
+  BaseAction.new(scope: ActionScope::SINGLE) do |context, result_builder|
+    before = context.get_record(%w[id status limit])
+    account = api.suspend_account(before['id'])
+
+    context.audit_trail.record(
+      collection: 'accounts',
+      record_id: before['id'],
+      before: before.slice('id', 'status', 'limit'),
+      after: { 'id' => account.id, 'status' => account.status, 'limit' => account.limit }
+    )
+
+    result_builder.success(message: 'Account suspended')
+  end
+)
+```
+
+| argument     | description                                                                    |
+| ------------ | ------------------------------------------------------------------------------ |
+| `collection` | collection whose history gets the entry; not necessarily the one of the action |
+| `record_id`  | primary key, as an array in the order of the key columns when it is composite  |
+| `before`     | state before the change, `nil` when the change created the record              |
+| `after`      | state after the change, `nil` when the change deleted the record               |
+
+The agent computes the diff, applies `redact`, and fills in the user and the correlation key, so the entry is
+grouped with the action that made it. Use the same field names as in the rest of the action, the names before
+`rename_field`, as strings or symbols.
+
+- **Don't call it for a write made through `context.collection` or `context.datasource`**: that write is
+  already audited, and the change would be stored twice.
+- **`nil` means that the record did not exist.** An API which answers `nil` by mistake is recorded as a
+  deletion: check its answer first.
+- **Give the same fields on both sides.** A field missing on one side of an update is ignored with a warning,
+  as it can't be told apart from a field really added or removed.
+- **Give the values in the same format on both sides**, and binary ids in the format Forest displays: values
+  are stored as given. They are compared as they are: `'2026-01-01'` and a `Date` are a change.
+- Fields which are not columns of the collection are ignored with a warning. A collection the agent does not
+  expose is recorded as given, with a warning.
+- **Give the whole record when it is created or deleted**: the state route rebuilds the record from that
+  entry, so a field left out is missing from its past states.
+- Nothing is stored when no field changed.
+- **It is best effort, even with `critical: true`**: the change already happened, so a failure is logged and
+  the action goes on. Without the audit trail configured, the call only logs a warning.
+
+### The action itself
 
 Running a smart action writes one row per selected record, in the same table:
 

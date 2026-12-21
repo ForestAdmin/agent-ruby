@@ -17,26 +17,47 @@ module ForestAdminAgent
         @redact = options[:redact] || {}
         @snapshots = Snapshots.new
 
-        datasource_customizer.collections.each_value { |collection| instrument(collection) }
+        collections = datasource_customizer.collections
+        exposed = collections.transform_values(&:exposed_collection)
+
+        warn_unknown_redactions(exposed)
+        stack = datasource_customizer.stack
+        stack.action.audit_recorder = ChangeRecorder.new(@store, @redact, stack)
+        collections.each { |name, collection| instrument(collection, exposed[name]) }
       end
 
       private
 
-      def instrument(collection_customizer)
-        schema = collection_customizer.collection.schema
+      # A name which matches nothing would leave the values in clear silently.
+      def warn_unknown_redactions(exposed)
+        @redact.each do |name, fields|
+          (fields - (exposed[name]&.exposed_names&.keys || [])).each do |field|
+            Facades::Container.logger.log(
+              'Warn',
+              "[ForestAdmin] Audit trail: \"redact\" names #{field.inspect} of #{name.inspect}, which is not one of " \
+              'its columns under their names before rename_field. Ignore this if it is a field of a smart action form.'
+            )
+          end
+        end
+      end
+
+      # Fields are stored under the names the hooks read, and renamed only when served: a rename then covers the
+      # whole history.
+      def instrument(collection_customizer, exposed)
+        schema = exposed.collection.schema
         # Writable columns only: Forest audits what it writes. Read-only fields cover computed/virtual
         # fields and DB-managed columns, none of which Forest mutates.
         columns = schema[:fields].select do |_name, field|
           field.type == 'Column' && !field.is_read_only
         end.keys
-        primary_keys = ForestAdminDatasourceToolkit::Utils::Schema.primary_keys(collection_customizer.collection)
+        primary_keys = ForestAdminDatasourceToolkit::Utils::Schema.primary_keys(exposed.collection)
         # Reads must carry the primary keys (even read-only ones) so the record id can be built; the
         # diff itself stays restricted to the writable columns.
         projection = ForestAdminDatasourceToolkit::Components::Query::Projection.new(
           (primary_keys + columns).uniq
         )
         target = { columns: columns, primary_keys: primary_keys, projection: projection,
-                   name: collection_customizer.name }
+                   name: collection_customizer.name, exposed: exposed }
 
         add_create_hooks(collection_customizer, target)
         add_update_hooks(collection_customizer, target)
@@ -49,37 +70,39 @@ module ForestAdminAgent
       def add_create_hooks(collection_customizer, target)
         collection_customizer.add_internal_hook('Before', 'Create') do |context|
           # No record id yet — that is what the column being nullable is for.
-          rows = [{ record_id: nil, new_values: pick(context.data, target[:columns]) }]
+          ids = pending_rows(context.caller, 'create', target[:name]) do
+            [{ record_id: nil, new_values: pick(target[:exposed].expose(context.data), target[:columns]) }]
+          end
 
-          @snapshots.push(context.data, ids: pending_rows(context.caller, 'create', target[:name], rows))
+          @snapshots.push(context.data, ids: ids)
         end
 
         collection_customizer.add_internal_hook('After', 'Create', prepend: true) do |context|
           pending = @snapshots.pop_for(context.data)
           next unless pending
 
+          record = target[:exposed].expose(context.record)
+
           confirm(pending[:ids].first,
-                  record_id: record_id(context.record, target[:primary_keys]),
-                  new_values: redacted(target[:name], pick(context.record, target[:columns])))
+                  record_id: record_id(record, target[:primary_keys]),
+                  new_values: redacted(target[:name], pick(record, target[:columns])))
         end
       end
 
       def add_update_hooks(collection_customizer, target)
         collection_customizer.add_internal_hook('Before', 'Update') do |context|
           records = @snapshots.take(context, target[:projection])
-          @snapshots.push(
-            context.filter,
-            records: records,
-            patch: context.patch,
-            ids: pending_rows(
-              context.caller, 'update', target[:name],
-              records.map do |record|
-                { record_id: record_id(record, target[:primary_keys]),
-                  previous_values: pick(record, context.patch.keys & target[:columns]),
-                  new_values: pick(context.patch, target[:columns]) }
-              end
-            )
-          )
+          ids = pending_rows(context.caller, 'update', target[:name]) do
+            patch = target[:exposed].expose(context.patch)
+
+            records.map { |record| target[:exposed].expose(record) }.map do |record|
+              { record_id: record_id(record, target[:primary_keys]),
+                previous_values: pick(record, patch.keys & target[:columns]),
+                new_values: pick(patch, target[:columns]) }
+            end
+          end
+
+          @snapshots.push(context.filter, records: records, patch: context.patch, ids: ids)
         end
 
         collection_customizer.add_internal_hook('After', 'Update', prepend: true) do |context|
@@ -93,17 +116,14 @@ module ForestAdminAgent
       def add_delete_hooks(collection_customizer, target)
         collection_customizer.add_internal_hook('Before', 'Delete') do |context|
           records = @snapshots.take(context, target[:projection])
-          @snapshots.push(
-            context.filter,
-            records: records,
-            ids: pending_rows(
-              context.caller, 'delete', target[:name],
-              records.map do |record|
-                { record_id: record_id(record, target[:primary_keys]),
-                  previous_values: pick(record, target[:columns]) }
-              end
-            )
-          )
+          ids = pending_rows(context.caller, 'delete', target[:name]) do
+            records.map { |record| target[:exposed].expose(record) }.map do |record|
+              { record_id: record_id(record, target[:primary_keys]),
+                previous_values: pick(record, target[:columns]) }
+            end
+          end
+
+          @snapshots.push(context.filter, records: records, ids: ids)
         end
 
         collection_customizer.add_internal_hook('After', 'Delete', prepend: true) do |context|
@@ -123,14 +143,14 @@ module ForestAdminAgent
         persisted = reread(context, pending[:records], pending[:patch], target)
         empty = []
 
-        pending[:records].each_with_index do |record, index|
+        pending[:records].each_with_index do |internal_record, index|
           # No row read back: the write may or may not have landed, and inventing after-values from the patch
           # would confirm — or worse, discard — a row for something that may never have happened. Left pending,
           # which is exactly what that state means.
-          after = persisted[record_id(record.merge(pending[:patch]), pks)]
+          after = persisted[record_id(target[:exposed].expose(internal_record.merge(pending[:patch])), pks)]
           next if after.nil?
 
-          delta = Diff.changed_values(record, after, target[:columns])
+          delta = Diff.changed_values(target[:exposed].expose(internal_record), after, target[:columns])
 
           if delta[:new_values].empty?
             empty << pending[:ids][index]
@@ -155,7 +175,9 @@ module ForestAdminAgent
           condition = ids_condition(pks, records.map { |record| record.merge(patch).slice(*pks) })
           filter = ForestAdminDatasourceToolkit::Components::Query::Filter.new(condition_tree: condition)
 
-          context.collection.list(filter, target[:projection]).to_h { |row| [record_id(row, pks), row] }
+          context.collection.list(filter, target[:projection])
+                 .map { |row| target[:exposed].expose(row) }
+                 .to_h { |row| [record_id(row, pks), row] }
         end || {}
       end
 
@@ -180,14 +202,14 @@ module ForestAdminAgent
 
       # The one place the audit trail may refuse an operation, and only under `critical: true`: if we cannot
       # record that a write is about to happen, the write does not happen.
-      def pending_rows(caller, operation, collection, rows)
+      def pending_rows(caller, operation, collection)
         timestamp = now
         correlation_key = correlation_key_for(caller)
         identity = identity_of(caller)
 
         AuditTrail.gate do
           @store.append_all(
-            rows.map do |row|
+            yield.map do |row|
               AuditRecord.new(
                 timestamp: timestamp, operation: operation, collection: collection, status: PENDING,
                 correlation_key: correlation_key, record_id: row[:record_id],
@@ -208,10 +230,6 @@ module ForestAdminAgent
 
       def redacted(collection, values)
         redact(values, @redact[collection] || [])
-      end
-
-      def record_id(record, primary_keys)
-        primary_keys.map { |pk| record[pk].to_s }.join('|')
       end
 
       def pick(record, columns)

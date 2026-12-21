@@ -28,16 +28,21 @@ module ForestAdminAgent
           # see. No `fields`: a column name means nothing across collections.
           filters = parse_filters(args).except(:fields)
           collections = readable_collections(context).map(&:name)
+          # Older entries may hold the values of a hidden field: a search on their collection is matched on the
+          # served values, and does not narrow the authors.
+          hiding = filters[:search] ? collections.select { |name| hides_fields?(name) } : []
 
           # One row over the page: the only way to know whether a further page exists without a count.
           fetched = store.list_timeline(**filters, **cursor, order: order, collections: collections,
                                                              limit: limit + 1)
           page = fetched.first(limit)
           meta = { cursor: fetched.size > limit ? next_cursor(page, cursor, order) : nil }
+          page = page.select { |row| hiding.exclude?(row.collection) || search_matches?(row, filters[:search]) }
           # Authors on the first page only, like the per-record route: they do not change along the walk, and
           # later pages omit the key rather than send `[]`.
           if cursor[:before].nil? && cursor[:after].nil?
-            meta[:availableUsers] = store.timeline_users(**filters, collections: collections)
+            meta[:availableUsers] = store.timeline_users(**(hiding.any? ? filters.except(:search) : filters),
+                                                         collections: collections)
                                          .map { |author| available_user(author) }
           end
 

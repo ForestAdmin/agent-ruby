@@ -15,6 +15,10 @@ module ForestAdminDatasourceCustomizer
             @change_field = change_field
           end
 
+          def audit_trail
+            AuditTrailContext.new(@real_collection.datasource, @caller)
+          end
+
           def _filter=(value)
             @filter = value
           end

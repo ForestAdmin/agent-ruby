@@ -58,7 +58,10 @@ module ForestAdminAgent
       end
 
       let(:collection_customizer) do
-        customizer = double('CollectionCustomizer', name: 'companies', collection: collection)
+        exposed = instance_double(ForestAdminDatasourceCustomizer::ExposedCollection,
+                                  collection: collection, exposed_names: fields.to_h { |name, _| [name, name] })
+        allow(exposed).to receive(:expose) { |record| record }
+        customizer = double('CollectionCustomizer', name: 'companies', exposed_collection: exposed)
         allow(customizer).to receive(:add_internal_hook) do |position, type, prepend: false, &block|
           registrations << [position, type, prepend]
           hooks["#{position}_#{type}"] = block
@@ -67,7 +70,8 @@ module ForestAdminAgent
       end
 
       let(:datasource_customizer) do
-        double('DatasourceCustomizer', collections: { 'companies' => collection_customizer })
+        double('DatasourceCustomizer', collections: { 'companies' => collection_customizer },
+                                       stack: double('stack', action: double(:audit_recorder= => nil), validation: double(collections: { 'companies' => collection })))
       end
 
       before do

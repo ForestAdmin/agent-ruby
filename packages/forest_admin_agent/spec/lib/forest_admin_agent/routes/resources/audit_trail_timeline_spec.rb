@@ -40,6 +40,18 @@ module ForestAdminAgent
           route.handle_request({ headers: {}, params: params })
         end
 
+        it 'matches a search on the values it serves for a collection with a hidden field' do
+          kept_apart = row(1, '2026-01-01T00:00:00.000Z').tap { |entry| entry.new_values = { 'note' => 'apart' } }
+          shown = row(2, '2026-01-01T00:00:00.000Z').tap { |entry| entry.new_values = { 'status' => 'apart' } }
+          route = route_with(rows: [kept_apart, shown])
+          allow(route).to receive(:exposed_names_of) { |name| name == 'projects' ? { 'status' => 'status', 'note' => nil } : nil }
+
+          content = get(route, 'search' => 'apart')[:content]
+
+          expect(content[:data].map { |entry| entry['id'] }).to eq([2])
+          expect(store).to have_received(:timeline_users).with(hash_excluding(:search))
+        end
+
         it 'mounts GET /_audit-trail once a store is configured' do
           allow(ForestAdminAgent::Facades::Container).to receive(:config_from_cache)
             .and_return({ audit_trail: { store: store } })

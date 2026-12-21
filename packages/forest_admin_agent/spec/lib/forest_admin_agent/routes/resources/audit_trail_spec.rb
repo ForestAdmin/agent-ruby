@@ -329,9 +329,31 @@ module ForestAdminAgent
           expect(described_class.new.routes).not_to include('forest_audit_trail')
         end
 
+        describe 'searched on a collection with a hidden field' do
+          def searched(entries, params)
+            route = route_with_store(records: entries)
+            allow(route).to receive(:exposed_names_of).and_return({ 'status' => 'status', 'note' => nil })
+
+            route.handle_request({ headers: {}, params: { 'collection_name' => 'projects', 'id' => '4',
+                                                          **params } })[:content]
+          end
+
+          def entry
+            ForestAdminAgent::AuditTrail::AuditRecord.new(
+              operation: 'update', collection: 'projects', record_id: '4',
+              previous_values: { 'status' => 'open', 'note' => 'kept apart' }, new_values: { 'status' => 'done' }
+            )
+          end
+
+          it 'matches only the values it serves, and counts them' do
+            expect(searched([entry], 'search' => 'apart')).to include(data: [], meta: { count: 0, availableUsers: [] })
+            expect(searched([entry], 'search' => 'open')[:meta][:count]).to eq(1)
+          end
+        end
+
         it 'reads the history scoped to the packed id and returns data + filtered count' do
           entry = { operation: 'update', record_id: '4', previous_values: { 'first_name' => 'Jo' } }
-          route = route_with_store(records: [double('entry', to_h: entry)])
+          route = route_with_store(records: [double('entry', to_h: entry, collection: 'projects')])
 
           # Through the registered closure rather than the handler, so the wiring is covered too.
           result = route.routes['forest_audit_trail'][:closure].call(
