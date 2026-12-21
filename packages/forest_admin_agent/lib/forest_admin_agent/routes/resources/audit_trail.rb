@@ -47,7 +47,9 @@ module ForestAdminAgent
             **parse_filters(args)
           }
 
-          data, count, authors = if gone_at_check && filters.slice(:search, :fields).any?
+          # Older entries may hold the values of a hidden field, which only the match on served values leaves out.
+          matched_when_served = gone_at_check || hides_fields?(filters[:collection])
+          data, count, authors = if matched_when_served && filters.slice(:search, :fields).any?
                                    history_matched_after_withholding(context, args, filters, gone_at_check)
                                  else
                                    history_matched_in_store(context, args, filters, gone_at_check)
@@ -197,19 +199,6 @@ module ForestAdminAgent
 
         def matches_value_filters?(entry, search: nil, fields: nil)
           (search.nil? || search_matches?(entry, search)) && (fields.nil? || touches_field?(entry, fields))
-        end
-
-        # `Sql::TextSearch`'s test, on the served values: the term JSON-escaped the way the values serialize,
-        # and a redacted mask removed before matching.
-        def search_matches?(entry, term)
-          text = term.downcase
-          escaped = text.to_json[1..-2]
-
-          ::ForestAdminAgent::AuditTrail::Sql::TextSearch::TEXT_COLUMNS.any? do |column|
-            entry[column].to_s.downcase.include?(text)
-          end || [entry.previous_values, entry.new_values].compact.any? do |values|
-            values.to_json.gsub(::ForestAdminAgent::AuditTrail::Recording::REDACTED, '').downcase.include?(escaped)
-          end
         end
 
         def touches_field?(entry, fields)

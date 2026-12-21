@@ -94,6 +94,23 @@ module ForestAdminAgent
         # delete frees an id, and a confirmed `create` marks where a record took one freed without a confirmed
         # delete — a primary-key move, or a delete that never confirmed. Those rows are another record's, which
         # the current one's scope says nothing about.
+        def hides_fields?(collection_name)
+          exposed_names_of(collection_name)&.value?(nil)
+        end
+
+        # `Sql::TextSearch`'s test, on the served values: the term JSON-escaped the way the values serialize,
+        # and a redacted mask removed before matching.
+        def search_matches?(entry, term)
+          text = term.downcase
+          escaped = text.to_json[1..-2]
+
+          ::ForestAdminAgent::AuditTrail::Sql::TextSearch::TEXT_COLUMNS.any? do |column|
+            entry[column].to_s.downcase.include?(text)
+          end || [entry.previous_values, entry.new_values].compact.any? do |values|
+            values.to_json.gsub(::ForestAdminAgent::AuditTrail::Recording::REDACTED, '').downcase.include?(escaped)
+          end
+        end
+
         def withholding_of(context, collection, packed_id, gone_at_check)
           gone_scope = withholding_scope_for(context, collection, packed_id, gone_at_check)
           return Withholding.new(collection, gone_scope, context.caller.timezone) if gone_scope
