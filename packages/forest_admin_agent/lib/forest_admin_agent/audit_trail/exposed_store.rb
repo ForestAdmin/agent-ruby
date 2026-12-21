@@ -42,13 +42,17 @@ module ForestAdminAgent
         end
       end
 
-      # Searched under both names: the original one, and the exposed one older entries may hold.
+      # Searched under both names: the original one, and the exposed one older entries may hold, unless it is
+      # the original name of another field.
       def with_stored_fields(query)
         names = query[:collection] && @exposed_names_of.call(query[:collection])
         return query if names.nil? || query[:fields].nil?
 
-        query.merge(fields: query[:fields].flat_map { |field| [field, *names.select { |_, name| name == field }.keys] }
-                                          .uniq)
+        fields = query[:fields].flat_map do |field|
+          own = !names.key?(field) || names[field] == field ? [field] : []
+          own + names.select { |_, name| name == field }.keys
+        end
+        query.merge(fields: fields.uniq)
       end
     end
   end

@@ -57,6 +57,15 @@ module ForestAdminAgent
         end
       end
 
+      it 'filters a field on its own entries only when its exposed name is the original name of another' do
+        names['accounts'] = { 'name' => 'title', 'title' => 'heading' }
+        allow(store).to receive(:list_by_record).and_return([])
+
+        exposed.list_by_record(**query, fields: %w[title])
+
+        expect(store).to have_received(:list_by_record).with(**query, fields: %w[name])
+      end
+
       it 'does not serve the values of a hidden field, even under a name another field is exposed under' do
         names['accounts'] = { 'title' => 'status', 'status' => nil }
         allow(store).to receive(:list_by_record).and_return([row(new_values: { 'status' => 'secret', 'title' => 'Boss' })])
