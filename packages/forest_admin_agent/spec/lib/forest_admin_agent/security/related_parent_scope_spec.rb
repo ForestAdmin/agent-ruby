@@ -234,10 +234,10 @@ module ForestAdminAgent
           expect(executed_ids { route.handle_request(action_request('EU|1', select_all)) }).to eq([10])
         end
 
-        it 'runs a global action through a parent in scope' do
-          Action::Actions.new(accounts, 'Recount').handle_request(action_request('EU|1', {}))
+        it 'runs a global action on the related records of a parent in scope' do
+          route = Action::Actions.new(accounts, 'Recount')
 
-          expect(accounts).to have_received(:execute)
+          expect(executed_ids { route.handle_request(action_request('EU|1', {})) }).to eq([10])
         end
 
         it 'loads the form of a select-all on the related records of a parent in scope' do
