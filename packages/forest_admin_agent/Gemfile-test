@@ -7,6 +7,7 @@ group :development, :test do
   gem 'forest_admin_datasource_customizer', path: '../forest_admin_datasource_customizer'
   gem 'forest_admin_datasource_toolkit', path: '../forest_admin_datasource_toolkit'
   gem 'forest_admin_test_toolkit', path: '../forest_admin_test_toolkit'
+  gem 'jsonapi-serializer', '~> 2.2', require: false
   gem 'rspec', '~> 3.0'
   gem 'rubocop', '1.86.1'
   gem 'rubocop-performance', '1.26.1'

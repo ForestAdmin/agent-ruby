@@ -218,19 +218,14 @@ module ForestAdminRails
         end
       end
 
-      context 'with a serializer error, which descends from Exception and not StandardError' do
-        it 'names a constant the rescue clause can resolve' do
-          expect(defined?(JSONAPI::Serializer::Error)).to eq('constant')
-          expect(JSONAPI::Serializer::Error.superclass).to eq(Exception)
-        end
-
+      context 'with a serializer error' do
         it 'reports and logs it instead of letting it escape' do
-          exception = JSONAPI::Serializer::InvalidIncludeError.new("'*' is not a valid include.")
+          exception = ForestAdminAgent::Serializer::JsonApi::InvalidIncludeError.new("'*' is not a valid include.")
           allow(exception).to receive(:full_message).and_return('Full error trace')
 
           begin
             raise exception
-          rescue StandardError, JSONAPI::Serializer::Error => e
+          rescue StandardError => e
             controller.send(:exception_handler, e)
           end
 

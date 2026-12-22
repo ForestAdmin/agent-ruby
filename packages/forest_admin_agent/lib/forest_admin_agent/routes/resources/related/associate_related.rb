@@ -1,5 +1,3 @@
-require 'jsonapi-serializers'
-
 module ForestAdminAgent
   module Routes
     module Resources

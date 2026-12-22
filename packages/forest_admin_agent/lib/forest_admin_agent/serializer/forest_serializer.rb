@@ -1,17 +1,17 @@
-require 'jsonapi-serializers'
-
 module ForestAdminAgent
   module Serializer
     class ForestSerializer
-      include JSONAPI::Serializer
-
       TO_ONE_TYPES = %w[OneToOne ManyToOne PolymorphicManyToOne PolymorphicOneToOne].freeze
       TO_MANY_TYPES = %w[OneToMany ManyToMany PolymorphicOneToMany].freeze
 
-      JSONAPI::Serializer.send(:include, ForestSerializerOverride)
+      @@class_names = {}
 
-      def initialize(object, options = nil)
-        super
+      attr_reader :object
+
+      def initialize(object, options = {})
+        @object = object
+        @options = options
+        @include_linkages = options[:include_linkages] || []
       end
 
       def base_url
@@ -83,11 +83,18 @@ module ForestAdminAgent
         attribute_name.to_s
       end
 
+      def self_link
+        "#{base_url}/#{type}/#{id}"
+      end
+
+      def links
+        { 'self' => self_link }
+      end
+
       def attributes
         attributes = {}
 
         attributes_map.each do |attribute_name, attr_data|
-          next if !should_include_attr?(attribute_name, attr_data)
           value = evaluate_attr_or_block(attribute_name, attr_data[:attr_or_block])
           # Only include the attribute if it's not nil or if the key exists in the object
           # This prevents setting all fields to null for included records
@@ -114,7 +121,7 @@ module ForestAdminAgent
       # A PolymorphicManyToOne can't be SQL-joined, so list projections return a phantom object with no
       # primary key. Rebuild the id from the foreign key on the owner record.
       def has_one_relationship(attribute_name, attr_data)
-        object = super
+        object = evaluate_attr_or_block(attribute_name, attr_data[:attr_or_block])
         return object if object.nil? # relation not projected (e.g. update/store responses)
 
         field = layout[:fields][attribute_name.to_s]
@@ -131,21 +138,22 @@ module ForestAdminAgent
       end
 
       def has_one_relationships
-        data = {}
-        to_one_associations.each do |attribute_name, attr_data|
-          next if !should_include_attr?(attribute_name, attr_data)
-          data[attribute_name.to_sym] = attr_data
-        end
-        data
+        to_one_associations.transform_keys(&:to_sym)
       end
 
       def has_many_relationships
-        data = {}
-        to_many_associations.each do |attribute_name, attr_data|
-          next if !should_include_attr?(attribute_name, attr_data)
-          data[attribute_name.to_sym] = attr_data
-        end
-        data
+        to_many_associations.transform_keys(&:to_sym)
+      end
+
+      def has_many_relationship(attribute_name, attr_data)
+        evaluate_attr_or_block(attribute_name, attr_data[:attr_or_block])
+      end
+
+      def related_class_name(relation_name)
+        relation = layout[:fields][relation_name]
+        return @object[relation.foreign_key_type_field] if relation.type == 'PolymorphicManyToOne'
+
+        ForestAdminAgent::Facades::Container.datasource.get_collection(relation.foreign_collection).name
       end
 
       def relationships
@@ -199,14 +207,14 @@ module ForestAdminAgent
             data[formatted_attribute_name]['links']['related']['href'] = links_self if links_self
           end
 
-          if @_include_linkages.include?(formatted_attribute_name) || attr_data[:options][:include_data]
+          if @include_linkages.include?(formatted_attribute_name) || attr_data[:options][:include_data]
             data[formatted_attribute_name]['data'] = []
             objects = has_many_relationship(attribute_name, attr_data) || []
             relation = layout[:fields][attribute_name.to_s]
             options = @options.clone
             options[:class_name] = datasource.get_collection(relation.foreign_collection).name
             objects.each do |obj|
-              related_object_serializer = JSONAPI::Serializer.find_serializer(obj, @options)
+              related_object_serializer = ForestSerializer.new(obj, @options)
               data[formatted_attribute_name]['data'] << {
                 'type' => related_object_serializer.type.to_s,
                 'id' => related_object_serializer.id.to_s,
