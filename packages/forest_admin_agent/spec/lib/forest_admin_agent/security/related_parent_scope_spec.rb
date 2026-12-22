@@ -234,12 +234,21 @@ module ForestAdminAgent
           expect(executed_ids { route.handle_request(action_request('EU|1', select_all)) }).to eq([10])
         end
 
-        it 'runs a global action and loads a form through a parent in scope' do
+        it 'runs a global action through a parent in scope' do
           Action::Actions.new(accounts, 'Recount').handle_request(action_request('EU|1', {}))
-          Action::Actions.new(accounts, 'Archive').handle_hook_request(action_request('EU|1', select_all))
 
           expect(accounts).to have_received(:execute)
-          expect(accounts).to have_received(:get_form).twice
+        end
+
+        it 'loads the form of a select-all on the related records of a parent in scope' do
+          ids = nil
+          allow(accounts).to receive(:get_form) do |_caller, _name, _data, filter, *|
+            ids = matched(accounts, filter).map { |record| record['id'] }
+            []
+          end
+          Action::Actions.new(accounts, 'Archive').handle_hook_request(action_request('EU|1', select_all))
+
+          expect(ids).to eq([10])
         end
 
         it 'still runs on records selected by id' do

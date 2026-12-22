@@ -146,7 +146,7 @@ module ForestAdminAgent
 
               expect(result[:content]).to eq({ count: 1 })
               expect(permissions).to have_received(:can?).with(:browse, having_attributes(name: 'category'))
-              expect(permissions).not_to have_received(:can?).with(:browse, having_attributes(name: 'user'))
+              expect(permissions).not_to have_received(:can?).with(anything, having_attributes(name: 'user'))
               expect(permissions).to have_received(:get_scope).with(having_attributes(name: 'category'))
               expect(ForestAdminDatasourceToolkit::Utils::Collection).to have_received(:aggregate_relation) do
               |_collection, _id, _relation_name, _caller, foreign_filter, _aggregation|
