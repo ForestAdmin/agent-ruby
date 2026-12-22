@@ -1,3 +1,10 @@
+## [1.52.2](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.1...v1.52.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* **agent:** namespace the JSON:API serializer ([#447](https://github.com/ForestAdmin/agent-ruby/issues/447)) ([c834715](https://github.com/ForestAdmin/agent-ruby/commit/c8347155efa3b68fb3bc8e75c25a40c6bef7c367)), closes [#446](https://github.com/ForestAdmin/agent-ruby/issues/446)
+
 ## [1.52.1](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.0...v1.52.1) (2026-12-22)
 
 
