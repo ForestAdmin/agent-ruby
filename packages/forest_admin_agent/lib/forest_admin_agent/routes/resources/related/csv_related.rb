@@ -36,6 +36,7 @@ module ForestAdminAgent
 
             # Get the parent record primary keys
             primary_key_values = Utils::Id.unpack_id(context.collection, args[:params]['id'], with_key: true)
+            assert_parent_in_scope(context, context.collection, primary_key_values)
             relation_name = args[:params]['relation_name']
 
             # Generate timestamp for filename

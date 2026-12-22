@@ -73,6 +73,7 @@ module ForestAdminAgent
 
             allow(ForestAdminAgent::Services::Permissions).to receive(:new).and_return(permissions)
             allow(permissions).to receive_messages(can?: true, get_scope: Nodes::ConditionTreeBranch.new('Or', []))
+            allow(permissions).to receive(:get_scope).with(having_attributes(name: 'user')).and_return(nil)
           end
 
           it 'adds the route forest_related_list_csv' do
@@ -132,6 +133,7 @@ module ForestAdminAgent
               args[:params]['id'] = 1
               allow(permissions).to receive(:get_scope)
                 .and_return(Nodes::ConditionTreeLeaf.new('label', Operators::EQUAL, 'active'))
+              allow(permissions).to receive(:get_scope).with(having_attributes(name: 'user')).and_return(nil)
 
               captured_filter = nil
               allow(csv_generator_stream).to receive(:stream) do |_header, filter, _projection, _list_records, _limit|
@@ -145,7 +147,6 @@ module ForestAdminAgent
               expect(permissions).to have_received(:can?).with(:export, having_attributes(name: 'category'))
               expect(permissions).not_to have_received(:can?).with(anything, having_attributes(name: 'user'))
               expect(permissions).to have_received(:get_scope).with(having_attributes(name: 'category'))
-              expect(permissions).not_to have_received(:get_scope).with(having_attributes(name: 'user'))
               expect(captured_filter.condition_tree).to have_attributes(
                 field: 'label', operator: Operators::EQUAL, value: 'active'
               )

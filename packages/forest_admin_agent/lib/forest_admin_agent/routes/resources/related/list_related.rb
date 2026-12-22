@@ -30,6 +30,7 @@ module ForestAdminAgent
                      .override(page: ForestAdminAgent::Utils::QueryStringParser.parse_pagination(args))
             projection = redacted_projection_with_pks(context, context.child_collection, args)
             primary_key_values = Utils::Id.unpack_id(context.collection, args[:params]['id'], with_key: true)
+            assert_parent_in_scope(context, context.collection, primary_key_values)
             records = Collection.list_relation(
               context.collection,
               primary_key_values,

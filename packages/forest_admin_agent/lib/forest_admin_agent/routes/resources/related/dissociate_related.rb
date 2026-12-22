@@ -33,6 +33,11 @@ module ForestAdminAgent
               context.permissions.can?(:edit, context.child_collection)
             end
 
+            # The records of a select-all are found through the parent.
+            if Utils::Id.parse_selection_ids(context.child_collection, args[:params])[:are_excluded]
+              assert_parent_in_scope(context, context.collection, parent_primary_key_values)
+            end
+
             filter = get_base_foreign_filter(args, context)
             relation = Schema.get_to_many_relation(context.collection, args[:params]['relation_name'])
             Collection.assert_writable_relation!(args[:params]['relation_name'], relation)
