@@ -1,3 +1,10 @@
+## [1.52.1](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.0...v1.52.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **agent:** read related records only of a parent within the scope ([#444](https://github.com/ForestAdmin/agent-ruby/issues/444)) ([b199275](https://github.com/ForestAdmin/agent-ruby/commit/b19927585c446443c7af103a80150d727763fdd9))
+
 # [1.52.0](https://github.com/ForestAdmin/agent-ruby/compare/v1.51.2...v1.52.0) (2026-12-21)
 
 

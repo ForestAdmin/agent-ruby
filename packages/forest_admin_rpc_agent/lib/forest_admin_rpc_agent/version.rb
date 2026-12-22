@@ -1,3 +1,3 @@
 module ForestAdminRpcAgent
-  VERSION = "1.52.0"
+  VERSION = "1.52.1"
 end
