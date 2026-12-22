@@ -62,8 +62,14 @@ module ForestAdminAgent
                 'id' => ColumnSchema.new(column_type: 'Number', is_primary_key: true, filter_operators: [Operators::EQUAL]),
                 'title' => ColumnSchema.new(column_type: 'String'),
                 'author_id' => ColumnSchema.new(column_type: 'Number'),
+                'co_author_id' => ColumnSchema.new(column_type: 'Number'),
                 'author' => ManyToOneSchema.new(
                   foreign_key: 'author_id',
+                  foreign_key_target: 'id',
+                  foreign_collection: 'Author'
+                ),
+                'coAuthor' => ManyToOneSchema.new(
+                  foreign_key: 'co_author_id',
                   foreign_key_target: 'id',
                   foreign_collection: 'Author'
                 )
@@ -100,10 +106,9 @@ module ForestAdminAgent
         end
 
         it 'serializes every level of a three-hop include' do
-          result = JSONAPI::Serializer.serialize(
+          result = JsonApi.serialize(
             record,
             class_name: 'Book',
-            serializer: described_class,
             include: ['author', 'author.company', 'author.company.country']
           )
 
@@ -119,10 +124,9 @@ module ForestAdminAgent
         end
 
         it 'links each included resource to the next level so the client can walk the chain' do
-          result = JSONAPI::Serializer.serialize(
+          result = JsonApi.serialize(
             record,
             class_name: 'Book',
-            serializer: described_class,
             include: ['author', 'author.company', 'author.company.country']
           )
 
@@ -137,11 +141,18 @@ module ForestAdminAgent
           )
         end
 
+        it 'includes a relation whose name is in camelCase' do
+          result = JsonApi.serialize(
+            { 'id' => 1, 'coAuthor' => { 'id' => 11, 'name' => 'Clarke' } }, class_name: 'Book', include: ['coAuthor']
+          )
+
+          expect(result['included'].map { |resource| resource['id'] }).to eq(['11'])
+        end
+
         it 'stops at the requested depth when a deeper level is not included' do
-          result = JSONAPI::Serializer.serialize(
+          result = JsonApi.serialize(
             record,
             class_name: 'Book',
-            serializer: described_class,
             include: ['author', 'author.company']
           )
 
@@ -152,8 +163,8 @@ module ForestAdminAgent
           let(:books) { [1, 2, 3].map { |id| record.merge('id' => id) } }
 
           def serialize_books
-            JSONAPI::Serializer.serialize(
-              books, is_collection: true, class_name: 'Book', serializer: described_class, include: ['author']
+            JsonApi.serialize(
+              books, is_collection: true, class_name: 'Book', include: ['author']
             )
           end
 
@@ -208,10 +219,9 @@ module ForestAdminAgent
         end
 
         it 'skips a level whose related record is absent' do
-          result = JSONAPI::Serializer.serialize(
+          result = JsonApi.serialize(
             record.merge('author' => { 'id' => 10, 'name' => 'Asimov', 'company_id' => nil, 'company' => nil }),
             class_name: 'Book',
-            serializer: described_class,
             include: ['author', 'author.company', 'author.company.country']
           )
 
@@ -283,8 +293,8 @@ module ForestAdminAgent
             }
           }
 
-          result = JSONAPI::Serializer.serialize(
-            record, class_name: 'Book', serializer: described_class,
+          result = JsonApi.serialize(
+            record, class_name: 'Book',
                     include: ['author', 'author.documentable']
           )
 
@@ -306,8 +316,8 @@ module ForestAdminAgent
             }
           }
 
-          result = JSONAPI::Serializer.serialize(
-            record, class_name: 'Book', serializer: described_class,
+          result = JsonApi.serialize(
+            record, class_name: 'Book',
                     include: ['author', 'author.documentable']
           )
 
@@ -328,8 +338,8 @@ module ForestAdminAgent
             }
           }
 
-          result = JSONAPI::Serializer.serialize(
-            record, class_name: 'Book', serializer: described_class,
+          result = JsonApi.serialize(
+            record, class_name: 'Book',
                     include: ['author', 'author.documentable']
           )
 
@@ -343,8 +353,8 @@ module ForestAdminAgent
             'author' => { 'id' => 10, 'name' => 'Asimov', 'documentable' => { 'id' => 7, 'brand' => 'Toyota' } }
           }
 
-          result = JSONAPI::Serializer.serialize(
-            record, class_name: 'Book', serializer: described_class,
+          result = JsonApi.serialize(
+            record, class_name: 'Book',
                     include: ['author', 'author.documentable']
           )
 
@@ -426,7 +436,7 @@ module ForestAdminAgent
               'documentable' => { 'id' => 10, 'brand' => 'Toyota' }
             }
 
-            result = JSONAPI::Serializer.serialize(record, class_name: 'Document', serializer: described_class)
+            result = JsonApi.serialize(record, class_name: 'Document')
 
             relationship = result['data']['relationships']['documentable']
             expect(relationship['data']['type']).to eq('Car')
@@ -444,7 +454,7 @@ module ForestAdminAgent
               'documentable' => { '*' => nil }
             }
 
-            result = JSONAPI::Serializer.serialize(record, class_name: 'Document', serializer: described_class)
+            result = JsonApi.serialize(record, class_name: 'Document')
 
             relationship = result['data']['relationships']['documentable']
             expect(relationship['data']['type']).to eq('Car')
@@ -460,8 +470,8 @@ module ForestAdminAgent
               'documentable' => { '*' => nil }
             }
 
-            result = JSONAPI::Serializer.serialize(
-              record, class_name: 'Document', serializer: described_class, include: 'documentable'
+            result = JsonApi.serialize(
+              record, class_name: 'Document', include: 'documentable'
             )
 
             included = result['included'].find { |r| r['type'] == 'Car' }
@@ -480,7 +490,7 @@ module ForestAdminAgent
               'documentable' => { '*' => nil }
             }
 
-            result = JSONAPI::Serializer.serialize(record, class_name: 'Document', serializer: described_class)
+            result = JsonApi.serialize(record, class_name: 'Document')
 
             relationship = result['data']['relationships']['documentable']
             expect(relationship['data']['type']).to eq('Admin__User')
@@ -496,7 +506,7 @@ module ForestAdminAgent
               'documentable' => { '*' => nil }
             }
 
-            result = JSONAPI::Serializer.serialize(record, class_name: 'Document', serializer: described_class)
+            result = JsonApi.serialize(record, class_name: 'Document')
 
             expect(result['data']['relationships']['documentable']).not_to have_key('data')
           end
@@ -510,7 +520,7 @@ module ForestAdminAgent
               'documentable' => { 'id' => 5, 'name' => 'John' }
             }
 
-            result = JSONAPI::Serializer.serialize(record, class_name: 'Document', serializer: described_class)
+            result = JsonApi.serialize(record, class_name: 'Document')
 
             relationship = result['data']['relationships']['documentable']
             expect(relationship['data']['type']).to eq('User')

@@ -1,5 +1,3 @@
-require 'jsonapi-serializers'
-
 module ForestAdminAgent
   module Routes
     module Resources
@@ -42,11 +40,10 @@ module ForestAdminAgent
 
             {
               name: context.child_collection.name,
-              content: JSONAPI::Serializer.serialize(
+              content: Serializer::JsonApi.serialize(
                 records,
                 is_collection: true,
                 class_name: context.child_collection.name,
-                serializer: Serializer::ForestSerializer,
                 include: projection.relation_include_paths
               )
             }

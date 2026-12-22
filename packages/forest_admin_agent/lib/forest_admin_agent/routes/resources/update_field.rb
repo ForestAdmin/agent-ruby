@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'jsonapi-serializers'
-
 module ForestAdminAgent
   module Routes
     module Resources
@@ -56,11 +54,10 @@ module ForestAdminAgent
 
           {
             name: args[:params]['collection_name'],
-            content: JSONAPI::Serializer.serialize(
+            content: Serializer::JsonApi.serialize(
               records[0],
               is_collection: false,
-              class_name: context.collection.name,
-              serializer: Serializer::ForestSerializer
+              class_name: context.collection.name
             )
           }
         end

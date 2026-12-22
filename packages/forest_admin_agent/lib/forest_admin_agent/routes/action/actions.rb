@@ -1,4 +1,3 @@
-require 'jsonapi-serializers'
 require 'active_support/inflector'
 require 'jwt'
 

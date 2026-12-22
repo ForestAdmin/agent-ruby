@@ -1,4 +1,3 @@
-require 'jsonapi-serializers'
 require 'ostruct'
 
 module ForestAdminAgent
@@ -33,11 +32,10 @@ module ForestAdminAgent
 
           {
             name: args[:params]['collection_name'],
-            content: JSONAPI::Serializer.serialize(
+            content: Serializer::JsonApi.serialize(
               records[0],
               class_name: context.collection.name,
               is_collection: false,
-              serializer: Serializer::ForestSerializer,
               include: projection.relation_include_paths
             )
           }

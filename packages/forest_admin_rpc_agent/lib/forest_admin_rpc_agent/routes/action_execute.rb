@@ -1,6 +1,5 @@
 require 'cgi'
 require 'json'
-require 'jsonapi-serializers'
 
 module ForestAdminRpcAgent
   module Routes

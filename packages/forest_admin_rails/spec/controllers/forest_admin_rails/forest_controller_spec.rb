@@ -217,26 +217,21 @@ module ForestAdminRails
           expect(logger).not_to have_received(:log)
         end
       end
+    end
 
-      context 'with a serializer error, which descends from Exception and not StandardError' do
-        it 'names a constant the rescue clause can resolve' do
-          expect(defined?(JSONAPI::Serializer::Error)).to eq('constant')
-          expect(JSONAPI::Serializer::Error.superclass).to eq(Exception)
-        end
+    describe '#index' do
+      it 'handles a serializer error raised by a route' do
+        error = ForestAdminAgent::Serializer::JsonApi::InvalidIncludeError.new("'*' is not a valid include.")
+        allow(error).to receive(:full_message).and_return('Full error trace')
+        allow(ForestAdminAgent::Http::Router).to receive(:cached_routes)
+          .and_return('books' => { closure: ->(_) { raise error } })
+        controller.request = ActionDispatch::Request.new(Rack::MockRequest.env_for('/'))
+        controller.params = { 'route_alias' => 'books' }
 
-        it 'reports and logs it instead of letting it escape' do
-          exception = JSONAPI::Serializer::InvalidIncludeError.new("'*' is not a valid include.")
-          allow(exception).to receive(:full_message).and_return('Full error trace')
+        controller.index
 
-          begin
-            raise exception
-          rescue StandardError, JSONAPI::Serializer::Error => e
-            controller.send(:exception_handler, e)
-          end
-
-          expect(response_mock.status).to eq(500)
-          expect(logger).to have_received(:log).with('Error', 'Full error trace')
-        end
+        expect(response_mock.status).to eq(500)
+        expect(logger).to have_received(:log).with('Error', 'Full error trace')
       end
     end
 

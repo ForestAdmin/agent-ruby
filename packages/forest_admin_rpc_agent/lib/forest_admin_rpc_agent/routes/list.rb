@@ -1,5 +1,3 @@
-require 'jsonapi-serializers'
-
 module ForestAdminRpcAgent
   module Routes
     class List < BaseRoute
