@@ -12,6 +12,23 @@ module ForestAdminAgent
         context
       end
 
+      # Answers as the record route does when the caller's scope leaves the record out.
+      def assert_parent_in_scope(context, collection, primary_key_values)
+        scope = context.permissions.get_scope(collection)
+        return if scope.nil?
+
+        factory = ForestAdminDatasourceToolkit::Components::Query::ConditionTree::ConditionTreeFactory
+        filter = ForestAdminDatasourceToolkit::Components::Query::Filter.new(
+          condition_tree: factory.intersect([factory.match_ids(collection, [primary_key_values]), scope])
+        )
+        projection = ForestAdminDatasourceToolkit::Components::Query::Projection.new(
+          ForestAdminDatasourceToolkit::Utils::Schema.primary_keys(collection)
+        )
+        return if collection.list(context.caller, filter, projection).any?
+
+        raise Http::Exceptions::NotFoundError, 'Record does not exists'
+      end
+
       # Never refused: a write must not 403 because the row it just wrote carries a relation the
       # caller cannot read.
       def redacted_full_projection(context)

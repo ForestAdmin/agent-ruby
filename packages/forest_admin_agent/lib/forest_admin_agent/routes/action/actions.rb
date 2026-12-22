@@ -233,11 +233,13 @@ module ForestAdminAgent
           attributes = args.dig(:params, :data, :attributes)
 
           filter = build_context_filter(context.collection, args, context.permissions, context.caller)
+          explicit_ids = false
 
           # Restrict the filter to the selected records for single or bulk actions
           if context.collection.schema[:actions][@action_name].scope != Types::ActionScope::GLOBAL
             selection_ids = Utils::Id.parse_selection_ids(context.collection, args[:params])
             ensure_single_record(context, selection_ids)
+            explicit_ids = !selection_ids[:are_excluded]
             selected_ids = ConditionTreeFactory.match_ids(context.collection, selection_ids[:ids])
             selected_ids = selected_ids.inverse if selection_ids[:are_excluded]
             filter = filter.override(
@@ -250,6 +252,7 @@ module ForestAdminAgent
             relation = attributes[:parent_association_name]
             parent = context.datasource.get_collection(attributes[:parent_collection_name])
             parent_primary_key_values = Utils::Id.unpack_id(parent, attributes[:parent_collection_id])
+            assert_parent_in_scope(context, parent, parent_primary_key_values) unless explicit_ids
 
             filter = FilterFactory.make_foreign_filter(parent, parent_primary_key_values, relation, context.caller,
                                                        filter)

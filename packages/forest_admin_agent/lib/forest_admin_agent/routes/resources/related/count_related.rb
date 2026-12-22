@@ -28,6 +28,7 @@ module ForestAdminAgent
             if context.child_collection.is_countable?
               filter = build_context_filter(context.child_collection, args, context.permissions, context.caller)
               primary_key_values = Utils::Id.unpack_id(context.collection, args[:params]['id'], with_key: true)
+              assert_parent_in_scope(context, context.collection, primary_key_values)
               result = Collection.aggregate_relation(
                 context.collection,
                 primary_key_values,

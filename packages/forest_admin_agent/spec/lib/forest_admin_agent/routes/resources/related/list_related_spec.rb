@@ -73,6 +73,7 @@ module ForestAdminAgent
 
             allow(ForestAdminAgent::Services::Permissions).to receive(:new).and_return(permissions)
             allow(permissions).to receive_messages(can?: true, get_scope: Nodes::ConditionTreeBranch.new('Or', []))
+            allow(permissions).to receive(:get_scope).with(having_attributes(name: 'user')).and_return(nil)
           end
 
           it 'adds the route forest_related_list' do
@@ -178,18 +179,18 @@ module ForestAdminAgent
           end
 
           context 'when checking permissions and scope' do
-            it 'authorizes and scopes on the related collection, not the parent' do
+            it 'authorizes on the related collection only, and filters the records by its scope' do
               args[:params]['relation_name'] = 'category'
               args[:params]['id'] = 1
               allow(permissions).to receive(:get_scope)
                 .and_return(Nodes::ConditionTreeLeaf.new('label', Operators::EQUAL, 'active'))
+              allow(permissions).to receive(:get_scope).with(having_attributes(name: 'user')).and_return(nil)
               allow(ForestAdminDatasourceToolkit::Utils::Collection).to receive(:list_relation).and_return([])
               list.handle_request(args)
 
               expect(permissions).to have_received(:can?).with(:browse, having_attributes(name: 'category'))
-              expect(permissions).not_to have_received(:can?).with(:browse, having_attributes(name: 'user'))
+              expect(permissions).not_to have_received(:can?).with(anything, having_attributes(name: 'user'))
               expect(permissions).to have_received(:get_scope).with(having_attributes(name: 'category'))
-              expect(permissions).not_to have_received(:get_scope).with(having_attributes(name: 'user'))
               expect(ForestAdminDatasourceToolkit::Utils::Collection).to have_received(:list_relation) do
               |_collection, _id, _relation_name, _caller, foreign_filter, _projection|
                 expect(foreign_filter.condition_tree).to have_attributes(

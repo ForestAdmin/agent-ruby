@@ -27,10 +27,11 @@ module ForestAdminAgent
             parent_primary_key_values = Utils::Id.unpack_id(context.collection, args[:params]['id'], with_key: true)
             is_delete_mode = !args.dig(:params, :delete).nil?
 
-            if is_delete_mode
-              context.permissions.can?(:delete, context.child_collection)
-            else
-              context.permissions.can?(:edit, context.child_collection)
+            context.permissions.can?(is_delete_mode ? :delete : :edit, context.child_collection)
+
+            # The records of a select-all are found through the parent.
+            if Utils::Id.parse_selection_ids(context.child_collection, args[:params])[:are_excluded]
+              assert_parent_in_scope(context, context.collection, parent_primary_key_values)
             end
 
             filter = get_base_foreign_filter(args, context)
