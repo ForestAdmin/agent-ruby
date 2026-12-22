@@ -62,7 +62,7 @@ module ForestAdminRpcAgent
         )
       end
 
-      agent.add_chart('appointments') do |_context, result_builder|
+      agent.add_chart('warehouse_appointments') do |_context, result_builder|
         result_builder.value(784, 760)
       end
 

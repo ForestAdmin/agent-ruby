@@ -24,9 +24,9 @@ Apply the seeds
 bin/rails db:seed
 ```
 
-Run the app
+Run the app on port 5001, where the `demo` app expects it
 
 ```
-rails server
+rails server -p 5001
 ```
 
