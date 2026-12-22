@@ -128,7 +128,7 @@ module ForestAdminAgent
               expect(result[:content][:headers]['Content-Disposition']).to match(/attachment; filename="user_category_export_\d{8}_\d{6}\.csv"/)
             end
 
-            it 'authorizes and scopes on the related collection, not the parent' do
+            it 'authorizes on the related collection only, and filters the records by its scope' do
               args[:params]['relation_name'] = 'category'
               args[:params]['id'] = 1
               allow(permissions).to receive(:get_scope)

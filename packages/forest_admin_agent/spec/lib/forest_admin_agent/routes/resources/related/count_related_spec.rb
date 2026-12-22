@@ -133,7 +133,7 @@ module ForestAdminAgent
           end
 
           context 'when checking permissions and scope' do
-            it 'authorizes and scopes on the related collection, not the parent' do
+            it 'authorizes on the related collection only, and filters the records by its scope' do
               args[:params]['relation_name'] = 'category'
               args[:params]['id'] = 1
               ForestAdminAgent::Facades::Container.datasource.get_collection('category').enable_count

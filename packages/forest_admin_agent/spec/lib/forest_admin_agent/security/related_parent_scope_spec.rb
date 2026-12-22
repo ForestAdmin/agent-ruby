@@ -16,6 +16,7 @@ module ForestAdminAgent
       let(:permissions) { instance_double(ForestAdminAgent::Services::Permissions, can?: true, can_smart_action?: true) }
       let(:scope) { Nodes::ConditionTreeLeaf.new('region', Operators::EQUAL, 'EU') }
       let(:not_found) { ForestAdminAgent::Http::Exceptions::NotFoundError }
+      let(:refused_parents) { %w[US|1 EU|999] }
 
       # Organizations are keyed on (region, number), and only the EU ones are in scope.
       let(:rows) do
@@ -135,7 +136,9 @@ module ForestAdminAgent
             read(Resources::Related::CsvRelated, parent_id, relation)[:enumerator].to_a.join
           end
 
-          it 'counts and exports the related records of a parent in scope' do
+          it 'lists, counts and exports the related records of a parent in scope' do
+            listed = read(Resources::Related::ListRelated, 'EU|1', relation)
+            expect(listed['data'].map { |record| record['id'] }).to eq(['10'])
             expect(count('EU|1', relation)).to eq(count: 1)
             expect(export('EU|1', relation)).to eq("id\n10\n")
           end
@@ -144,20 +147,22 @@ module ForestAdminAgent
             let(:scope) { nil }
 
             it 'counts and exports the related records of any parent, without checking the parent' do
-              pks = having_attributes(to_a: %w[region number])
-
               expect(count('US|1', relation)).to eq(count: 1)
               expect(export('US|1', relation)).to eq("id\n20\n")
+              # The relation itself reads the code of the parent, and nothing else.
+              expect(datasource.get_collection('organizations')).to have_received(:list)
+                .with(anything, anything, contain_exactly('code')).at_least(:once)
               expect(datasource.get_collection('organizations')).not_to have_received(:list)
-                .with(anything, anything, pks)
+                .with(anything, anything, satisfy { |projection| projection.to_a != ['code'] })
             end
           end
 
-          %w[US|1 EU|999].each do |parent_id|
-            it "answers not found on the list, count and export of parent #{parent_id}" do
-              expect { read(Resources::Related::ListRelated, parent_id, relation) }.to raise_error(not_found)
-              expect { count(parent_id, relation) }.to raise_error(not_found)
-              expect { export(parent_id, relation) }.to raise_error(not_found)
+          it 'answers not found on the list, count and export of a parent out of scope or missing' do
+            refused_parents.each do |parent_id|
+              [Resources::Related::ListRelated, Resources::Related::CountRelated,
+               Resources::Related::CsvRelated].each do |route|
+                expect { read(route, parent_id, relation) }.to raise_error(not_found)
+              end
             end
           end
         end
@@ -227,6 +232,14 @@ module ForestAdminAgent
           route = Action::Actions.new(accounts, 'Archive')
 
           expect(executed_ids { route.handle_request(action_request('EU|1', select_all)) }).to eq([10])
+        end
+
+        it 'runs a global action and loads a form through a parent in scope' do
+          Action::Actions.new(accounts, 'Recount').handle_request(action_request('EU|1', {}))
+          Action::Actions.new(accounts, 'Archive').handle_hook_request(action_request('EU|1', select_all))
+
+          expect(accounts).to have_received(:execute)
+          expect(accounts).to have_received(:get_form).twice
         end
 
         it 'still runs on records selected by id' do
