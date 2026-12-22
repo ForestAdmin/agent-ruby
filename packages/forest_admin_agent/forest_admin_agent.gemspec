@@ -48,7 +48,8 @@ admin work on any Ruby application."
   spec.add_dependency "faraday", "~> 2.7"
   spec.add_dependency "filecache", "~> 1.0"
   spec.add_dependency "ipaddress", "~> 0.8.3"
-  # No longer loaded: kept one more release for the forest_admin_rails versions that still require it.
+  # No longer loaded: published forest_admin_rails and forest_admin_rpc_agent (<= 1.52) still require it
+  # without declaring it. Remove only in a major version.
   spec.add_dependency "jsonapi-serializers", "~> 1.0"
   spec.add_dependency "jwt", "~> 3.1"
   spec.add_dependency "ld-eventsource", "~> 2.2"
