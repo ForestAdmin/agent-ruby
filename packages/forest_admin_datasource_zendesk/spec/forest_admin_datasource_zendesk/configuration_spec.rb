@@ -38,6 +38,31 @@ RSpec.describe ForestAdminDatasourceZendesk::Configuration do
           expect(e.message).to include('subdomain', 'username', 'token')
         }
     end
+
+    ['acme2', '2acme', 'acme-support', 'Acme', 'a', 'a' * 63, :acme].each do |subdomain|
+      it "accepts #{subdomain.inspect} as a subdomain" do
+        config = described_class.new(**valid_args, subdomain: subdomain)
+
+        expect(config.url).to eq("https://#{subdomain}.zendesk.com/api/v2")
+      end
+    end
+
+    [
+      'acme#', 'acme?', 'acme/', 'acme@', 'acme:', 'acme.zendesk.com', 'acme\\', 'acme_support', 'acmé', "acme\u212A",
+      "acme\n", "\nacme", "acme\nsupport", 'acme ', ' acme', '-acme', 'acme-', '-', 'a' * 64
+    ].each do |subdomain|
+      it "raises a ConfigurationError naming the subdomain format for #{subdomain.inspect}" do
+        expect { described_class.new(**valid_args, subdomain: subdomain) }
+          .to raise_error(ForestAdminDatasourceZendesk::ConfigurationError, /invalid config: subdomain must be/)
+      end
+    end
+
+    it 'leaves the given value out of the subdomain format error' do
+      expect { described_class.new(**valid_args, subdomain: 'pasted/value') }
+        .to raise_error(ForestAdminDatasourceZendesk::ConfigurationError) { |e|
+          expect(e.message).not_to include('pasted')
+        }
+    end
   end
 
   describe '#url' do
