@@ -1,3 +1,3 @@
 module ForestAdminDatasourceZendesk
-  VERSION = "1.52.2"
+  VERSION = "1.52.3"
 end

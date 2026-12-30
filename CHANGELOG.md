@@ -1,3 +1,10 @@
+## [1.52.3](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.2...v1.52.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **datasource-zendesk:** validate the subdomain format ([#450](https://github.com/ForestAdmin/agent-ruby/issues/450)) ([fdc4c5b](https://github.com/ForestAdmin/agent-ruby/commit/fdc4c5bfaa21147663987ff7b736c44a3032ce9d))
+
 ## [1.52.2](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.1...v1.52.2) (2026-12-22)
 
 
