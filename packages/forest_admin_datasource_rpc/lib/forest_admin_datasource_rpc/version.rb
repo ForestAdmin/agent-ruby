@@ -1,3 +1,3 @@
 module ForestAdminDatasourceRpc
-  VERSION = "1.52.3"
+  VERSION = "1.52.4"
 end

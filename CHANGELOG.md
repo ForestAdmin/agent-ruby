@@ -1,3 +1,10 @@
+## [1.52.4](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.3...v1.52.4) (2026-12-31)
+
+
+### Bug Fixes
+
+* **datasource_active_record:** resolve native query pools after fork ([#452](https://github.com/ForestAdmin/agent-ruby/issues/452)) ([b791224](https://github.com/ForestAdmin/agent-ruby/commit/b791224243b1664b86cfabd85d4d6642153e0c18)), closes [#451](https://github.com/ForestAdmin/agent-ruby/issues/451)
+
 ## [1.52.3](https://github.com/ForestAdmin/agent-ruby/compare/v1.52.2...v1.52.3) (2026-12-30)
 
 
