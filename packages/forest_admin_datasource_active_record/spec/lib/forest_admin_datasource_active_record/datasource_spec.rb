@@ -1,4 +1,5 @@
 require 'spec_helper'
+require 'tmpdir'
 
 module ForestAdminDatasourceActiveRecord
   describe Datasource do
@@ -57,8 +58,15 @@ module ForestAdminDatasourceActiveRecord
       let(:datasource) do
         ds = described_class.allocate
         ds.instance_variable_set(:@live_query_connections, { 'main' => 'primary' })
-        ds.instance_variable_set(:@native_query_pools, { 'primary' => mock_pool })
+        ds.instance_variable_set(:@native_query_env, 'test')
+        ds.instance_variable_set(:@native_query_handler, mock_handler)
         ds
+      end
+
+      let(:mock_handler) { instance_double(ActiveRecord::ConnectionAdapters::ConnectionHandler) }
+
+      before do
+        allow(mock_handler).to receive(:retrieve_connection_pool).and_return(mock_pool)
       end
 
       context 'when the connection does not exist' do
@@ -81,6 +89,11 @@ module ForestAdminDatasourceActiveRecord
 
           result = datasource.execute_native_query('main', 'SELECT 1 as test', [])
 
+          expect(mock_handler).to have_received(:retrieve_connection_pool).with(
+            'ForestAdminNativeQuery::test::primary',
+            role: ActiveRecord::Base.default_role,
+            shard: ActiveRecord::Base.default_shard
+          )
           expect(mock_pool).to have_received(:with_connection)
           expect(mock_conn).to have_received(:exec_query).with('SELECT 1 as test', "SQL Native Query on 'main'", [])
           expect(result).to eq([{ test: 1 }])
@@ -98,6 +111,107 @@ module ForestAdminDatasourceActiveRecord
             /Error when executing SQL query.*syntax error/
           )
         end
+      end
+    end
+
+    describe 'native queries on a real connection' do
+      let(:datasource) do
+        described_class.new({ adapter: 'sqlite3', database: 'db/database.db' }, live_query_connections: 'primary')
+      end
+
+      let(:query) { -> { datasource.execute_native_query('primary', 'SELECT 1 AS value', []) } }
+
+      let(:env_name) { ActiveRecord::ConnectionHandling::DEFAULT_ENV.call }
+
+      around do |example|
+        configurations = ActiveRecord::Base.configurations
+        directory = Dir.mktmpdir
+        FileUtils.cp(Rails.root.join('db/database.db'), "#{directory}/other.db")
+        ActiveRecord::Base.configurations = {
+          env_name => {
+            'primary' => { 'adapter' => 'sqlite3', 'database' => 'db/database.db' },
+            'analytics' => { 'adapter' => 'sqlite3', 'database' => 'db/database.db' }
+          },
+          'other' => { 'adapter' => 'sqlite3', 'database' => "#{directory}/other.db" }
+        }
+        example.run
+      ensure
+        ["#{env_name}::primary", "#{env_name}::analytics", 'other::primary'].each do |name|
+          ActiveRecord::Base.connection_handler.remove_connection_pool("ForestAdminNativeQuery::#{name}")
+        end
+        ActiveRecord::Base.establish_connection({ adapter: 'sqlite3', database: 'db/database.db' })
+        ActiveRecord::Base.configurations = configurations
+        FileUtils.remove_entry(directory)
+      end
+
+      it 'keeps working in a forked process' do
+        expect(query.call).to eq([{ value: 1 }])
+
+        reader, writer = IO.pipe
+        pid = fork do
+          reader.close
+          writer.write(begin
+            query.call.inspect
+          rescue StandardError => e
+            e.message
+          end)
+          writer.close
+          exit!(0)
+        end
+        writer.close
+        output = reader.read
+        Process.wait(pid)
+
+        expect(output).to eq([{ value: 1 }].inspect)
+      end
+
+      it 'keeps working when the current role is not the default one' do
+        datasource
+
+        expect(ActiveRecord::Base.connected_to(role: :reading) { query.call }).to eq([{ value: 1 }])
+      end
+
+      it 'keeps working when the current connection handler is not the boot one' do
+        datasource
+        allow(ActiveRecord::Base).to receive(:connection_handler)
+          .and_return(ActiveRecord::ConnectionAdapters::ConnectionHandler.new)
+
+        expect(query.call).to eq([{ value: 1 }])
+      end
+
+      it 'keeps each datasource on the database of its own environment' do
+        datasource
+        other = described_class.new(:other, live_query_connections: 'primary')
+        files = [datasource, other].map do |ds|
+          ds.execute_native_query('primary', 'SELECT file FROM pragma_database_list', []).first[:file]
+        end
+
+        expect(files).to match([end_with('/database.db'), end_with('/other.db')])
+      end
+
+      it 'raises when the connection is only configured in the environment of another datasource' do
+        described_class.new(
+          { adapter: 'sqlite3', database: 'db/database.db' },
+          live_query_connections: { 'analytics' => 'analytics' }
+        )
+        other = described_class.new(:other, live_query_connections: { 'analytics' => 'analytics' })
+
+        expect { other.execute_native_query('analytics', 'SELECT 1', []) }.to raise_error(
+          ForestAdminDatasourceToolkit::Exceptions::ForestException,
+          /No connection pool found for 'analytics'/
+        )
+      end
+
+      it 'raises when the connection is missing from the configurations' do
+        datasource = described_class.new(
+          { adapter: 'sqlite3', database: 'db/database.db' },
+          live_query_connections: { 'main' => 'missing' }
+        )
+
+        expect { datasource.execute_native_query('main', 'SELECT 1', []) }.to raise_error(
+          ForestAdminDatasourceToolkit::Exceptions::ForestException,
+          /No connection pool found for 'missing'/
+        )
       end
     end
 
@@ -124,9 +238,10 @@ module ForestAdminDatasourceActiveRecord
 
         expect(mock_handler).to have_received(:establish_connection).with(
           mock_db_config,
-          owner_name: 'ForestAdminNativeQuery::primary'
+          owner_name: 'ForestAdminNativeQuery::test::primary',
+          role: ActiveRecord::Base.default_role,
+          shard: ActiveRecord::Base.default_shard
         )
-        expect(ds.instance_variable_get(:@native_query_pools)).to eq({ 'primary' => mock_pool })
       end
     end
   end
