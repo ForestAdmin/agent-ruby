@@ -57,8 +57,11 @@ module ForestAdminDatasourceActiveRecord
       let(:datasource) do
         ds = described_class.allocate
         ds.instance_variable_set(:@live_query_connections, { 'main' => 'primary' })
-        ds.instance_variable_set(:@native_query_pools, { 'primary' => mock_pool })
         ds
+      end
+
+      before do
+        allow(ActiveRecord::Base.connection_handler).to receive(:retrieve_connection_pool).and_return(mock_pool)
       end
 
       context 'when the connection does not exist' do
@@ -101,6 +104,65 @@ module ForestAdminDatasourceActiveRecord
       end
     end
 
+    describe 'native queries on a real connection' do
+      let(:datasource) do
+        described_class.new({ adapter: 'sqlite3', database: 'db/database.db' }, live_query_connections: 'primary')
+      end
+
+      let(:query) { -> { datasource.execute_native_query('primary', 'SELECT 1 AS value', []) } }
+
+      around do |example|
+        configurations = ActiveRecord::Base.configurations
+        env_name = ActiveRecord::ConnectionHandling::DEFAULT_ENV.call
+        ActiveRecord::Base.configurations = {
+          env_name => { 'primary' => { 'adapter' => 'sqlite3', 'database' => 'db/database.db' } }
+        }
+        example.run
+      ensure
+        ActiveRecord::Base.connection_handler.remove_connection_pool('ForestAdminNativeQuery::primary')
+        ActiveRecord::Base.configurations = configurations
+      end
+
+      it 'keeps working in a forked process' do
+        expect(query.call).to eq([{ value: 1 }])
+
+        reader, writer = IO.pipe
+        pid = fork do
+          reader.close
+          writer.write(begin
+            query.call.inspect
+          rescue StandardError => e
+            e.message
+          end)
+          writer.close
+          exit!(0)
+        end
+        writer.close
+        output = reader.read
+        Process.wait(pid)
+
+        expect(output).to eq([{ value: 1 }].inspect)
+      end
+
+      it 'keeps working when the current role is not the default one' do
+        datasource
+
+        expect(ActiveRecord::Base.connected_to(role: :reading) { query.call }).to eq([{ value: 1 }])
+      end
+
+      it 'raises when the connection is missing from the configurations' do
+        datasource = described_class.new(
+          { adapter: 'sqlite3', database: 'db/database.db' },
+          live_query_connections: { 'main' => 'missing' }
+        )
+
+        expect { datasource.execute_native_query('main', 'SELECT 1', []) }.to raise_error(
+          ForestAdminDatasourceToolkit::Exceptions::ForestException,
+          /No connection pool found for 'missing'/
+        )
+      end
+    end
+
     describe '#init_native_query_pools' do
       it 'establishes connection pools using configs_for and custom owner_name' do
         mock_db_config = instance_double(ActiveRecord::DatabaseConfigurations::HashConfig)
@@ -124,9 +186,10 @@ module ForestAdminDatasourceActiveRecord
 
         expect(mock_handler).to have_received(:establish_connection).with(
           mock_db_config,
-          owner_name: 'ForestAdminNativeQuery::primary'
+          owner_name: 'ForestAdminNativeQuery::primary',
+          role: ActiveRecord::Base.default_role,
+          shard: ActiveRecord::Base.default_shard
         )
-        expect(ds.instance_variable_get(:@native_query_pools)).to eq({ 'primary' => mock_pool })
       end
     end
   end

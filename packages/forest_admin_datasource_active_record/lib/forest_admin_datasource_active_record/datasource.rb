@@ -35,7 +35,11 @@ module ForestAdminDatasourceActiveRecord
 
       begin
         connection_spec = @live_query_connections[connection_name]
-        pool = @native_query_pools[connection_spec]
+        pool = ActiveRecord::Base.connection_handler.retrieve_connection_pool(
+          native_query_owner_name(connection_spec),
+          role: ActiveRecord::Base.default_role,
+          shard: ActiveRecord::Base.default_shard
+        )
 
         raise "No connection pool found for '#{connection_spec}'" unless pool
 
@@ -107,21 +111,24 @@ module ForestAdminDatasourceActiveRecord
     end
 
     def init_native_query_pools(env_name)
-      @native_query_pools = {}
-      @live_query_connections.each_value do |spec_name|
-        next if @native_query_pools.key?(spec_name)
-
+      @live_query_connections.values.uniq.each do |spec_name|
         db_config = ActiveRecord::Base.configurations.configs_for(
           env_name: env_name,
           name: spec_name
         )
         next unless db_config
 
-        @native_query_pools[spec_name] = ActiveRecord::Base.connection_handler.establish_connection(
+        ActiveRecord::Base.connection_handler.establish_connection(
           db_config,
-          owner_name: "ForestAdminNativeQuery::#{spec_name}"
+          owner_name: native_query_owner_name(spec_name),
+          role: ActiveRecord::Base.default_role,
+          shard: ActiveRecord::Base.default_shard
         )
       end
+    end
+
+    def native_query_owner_name(spec_name)
+      "ForestAdminNativeQuery::#{spec_name}"
     end
 
     def build_habtm(model)
